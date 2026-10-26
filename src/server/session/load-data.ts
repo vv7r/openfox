@@ -14,6 +14,7 @@ import { combineEventsWithSnapshot, getEventStore } from '../events/index.js'
 import {
   buildMessagesFromStoredEvents,
   buildSessionStatsMessages,
+  foldInFlightPrefill,
   foldPendingConfirmations,
 } from '../events/folding.js'
 import { getPendingQuestionsForSession } from '../tools/index.js'
@@ -30,6 +31,8 @@ export interface SessionLoadData {
   pendingQuestions: ReturnType<typeof getPendingQuestionsForSession>
   pendingConfirmations: ReturnType<typeof foldPendingConfirmations>
   activeWorkflowExecution: ReturnType<SessionManager['getDisplayWorkflowExecution']>
+  /** The LLM call still prefilling, so a reload mid-prefill shows the same indicator. */
+  prefill: ReturnType<typeof foldInFlightPrefill>
   /** Highest stored event seq for the session: where a later resume starts from. */
   lastEventSeq: number
 }
@@ -56,6 +59,7 @@ export function buildSessionLoadData(
     pendingQuestions: getPendingQuestionsForSession(sessionId),
     pendingConfirmations: foldPendingConfirmations(events),
     activeWorkflowExecution: sessionManager.getDisplayWorkflowExecution(sessionId),
+    prefill: session.isRunning ? foldInFlightPrefill(events) : null,
     lastEventSeq: eventStore.getLatestSeq(sessionId) ?? 0,
   }
 }
