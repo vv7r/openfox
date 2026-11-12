@@ -17,7 +17,7 @@ export function estimateToolResultTokens(toolMessages: Array<Pick<RequestContext
 // type exceed_context_size_error. Missing it made the agent loop retry the very
 // same oversized request with backoff, again and again.
 const CONTEXT_LENGTH_ERROR_PATTERN =
-  /context\s*length|context_length|context window|context size|exceed_context_size|prompt (?:is )?too long/i
+  /context\s*length|context_length|context[\s_]*size|context window|exceed_context_size|prompt (?:is )?too long/i
 
 export function isContextLengthError(message: string | undefined): boolean {
   if (!message) return false
