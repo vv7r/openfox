@@ -138,6 +138,11 @@ export function getLogs(processId: string, since = 0, limit?: number): LogLine[]
   return filteredLogs.slice(0, limit)
 }
 
+/** Offset of the next log line — the cursor a wait hands back; it keeps counting after old lines are dropped. */
+export function getLogCount(processId: string): number {
+  return logsByProcess.get(processId)?.nextOffset ?? 0
+}
+
 export interface PaginatedLogs {
   lines: LogLine[]
   totalLines: number
