@@ -1,11 +1,12 @@
 import { realpath } from 'node:fs/promises'
-import { resolve, normalize, join, basename, sep, posix, win32 } from 'node:path'
+import { resolve, normalize, join, basename, sep, posix, win32, isAbsolute } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import type { ServerMessage } from '../../shared/protocol.js'
 import { createChatPathConfirmationMessage } from '../ws/protocol.js'
 import { getEventStore } from '../events/index.js'
 import { getPlatformShell } from '../utils/platform.js'
 import { evaluatePluginPathAccess } from '../plugins/danger-levels.js'
+import { getSetting, setSetting, SETTINGS_KEYS } from '../db/settings.js'
 
 // ===========================================================================
 // Constants
@@ -112,6 +113,64 @@ export function clearAllowedPaths(sessionId: string): void {
 }
 
 // ===========================================================================
+// Persistent Path Rules (Settings → Permissions)
+// ===========================================================================
+
+export type PathRuleAction = 'allow' | 'deny'
+export interface PathRule {
+  path: string
+  action: PathRuleAction
+}
+
+const ruleRoot = (path: string): string => normalize(path).replace(/[\\/]+$/, '') || sep
+
+/** Saved rules; malformed or relative entries are ignored. */
+export function getPathRules(): PathRule[] {
+  try {
+    const parsed: unknown = JSON.parse(getSetting(SETTINGS_KEYS.PATH_RULES) ?? '[]')
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(
+      (rule): rule is PathRule =>
+        typeof rule?.path === 'string' && isAbsolute(rule.path) && (rule.action === 'allow' || rule.action === 'deny'),
+    )
+  } catch {
+    return []
+  }
+}
+
+/** The action of the most specific rule covering `path`: a rule covers its folder and everything below it. */
+export function matchPathRule(path: string, rules: PathRule[] = getPathRules()): PathRuleAction | null {
+  let best: { length: number; action: PathRuleAction } | null = null
+  for (const rule of rules) {
+    const root = ruleRoot(rule.path)
+    const covered = path === root || path.startsWith(root.endsWith(sep) ? root : root + sep)
+    if (covered && (!best || root.length > best.length)) best = { length: root.length, action: rule.action }
+  }
+  return best?.action ?? null
+}
+
+/** Saves a rule, replacing any rule on the same folder. */
+export function addPathRule(path: string, action: PathRuleAction): void {
+  const root = ruleRoot(path)
+  const rules = getPathRules().filter((rule) => ruleRoot(rule.path) !== root)
+  setSetting(SETTINGS_KEYS.PATH_RULES, JSON.stringify([...rules, { path: root, action }]))
+}
+
+/** Fails at once, without asking, when a saved rule denies one of the paths. */
+function throwIfRuleDenied(paths: string[], tool: string): void {
+  const rules = getPathRules()
+  const denied = paths.filter((path) => matchPathRule(path, rules) === 'deny')
+  if (denied.length > 0) {
+    throw new PathAccessDeniedError(
+      denied,
+      tool,
+      'outside_workdir',
+      `Access denied by a saved rule (Settings → Permissions): ${denied.join(', ')}`,
+    )
+  }
+}
+
+// ===========================================================================
 // Path Validation
 // ===========================================================================
 
@@ -196,6 +255,10 @@ export async function isPathWithinSandbox(
     if (resolvedPath === normalizedRoot || resolvedPath.startsWith(normalizedRoot + sep)) {
       return { allowed: true, resolvedPath }
     }
+  }
+
+  if (matchPathRule(resolvedPath) === 'allow') {
+    return { allowed: true, resolvedPath }
   }
 
   // Check if path was previously approved by user for this session
@@ -1313,6 +1376,7 @@ async function autoResolvePathAccess(
   if (!result.needsConfirmation) return
 
   const allPaths = [...new Set([...result.deniedPaths, ...result.sensitivePaths])]
+  throwIfRuleDenied(allPaths, tool)
   if (dangerLevel === 'dangerous') {
     addAllowedPaths(sessionId, allPaths)
     return
@@ -1474,6 +1538,9 @@ export async function requestPathAccess(
     return
   }
 
+  // A saved deny rule wins even over dangerous mode
+  throwIfRuleDenied([...result.deniedPaths, ...result.sensitivePaths], tool)
+
   // Bypass confirmation in dangerous mode - auto-approve all paths
   if (dangerLevel === 'dangerous') {
     const allPaths = [...new Set([...result.deniedPaths, ...result.sensitivePaths])]
@@ -1619,6 +1686,7 @@ export function providePathConfirmation(
   callId: string,
   approved: boolean,
   alwaysAllow?: boolean,
+  rulePath?: string,
 ): {
   found: boolean
   sessionId?: string
@@ -1647,6 +1715,11 @@ export function providePathConfirmation(
     if (pending.reason !== 'dangerous_command' && pending.reason !== 'git_no_verify') {
       addAllowedPaths(pending.sessionId, pending.paths)
     }
+  }
+
+  // "Always allow / always deny this folder": saved for every session
+  if (rulePath && pending.reason !== 'dangerous_command' && pending.reason !== 'git_no_verify') {
+    addPathRule(rulePath, approved ? 'allow' : 'deny')
   }
 
   pending.resolve(approved)

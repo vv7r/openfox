@@ -9,6 +9,7 @@ import { useApp } from '../store/app'
 import { AdvancedTab, DisplayTab, InstructionsTab, ToolsTab } from './SettingsForms'
 import { PluginsTab, ProvidersTab } from './SettingsLists'
 import { NotificationSettingsTab } from './NotificationSettingsTab'
+import { PermissionsTab } from './PermissionsTab'
 import { WorkflowsTab } from './workflows/WorkflowsTab'
 import { AgentsTab } from './library/AgentsTab'
 import { CommandsTab } from './library/CommandsTab'
@@ -20,6 +21,7 @@ const TABS = [
   { id: 'providers', label: { en: 'Providers', fr: 'Fournisseurs' }, body: ProvidersTab },
   { id: 'display', label: { en: 'Display', fr: 'Affichage' }, body: DisplayTab },
   { id: 'tools', label: { en: 'Tools', fr: 'Outils' }, body: ToolsTab },
+  { id: 'permissions', label: { en: 'Permissions', fr: 'Autorisations' }, body: PermissionsTab },
   { id: 'notifications', label: { en: 'Notifications', fr: 'Notifications' }, body: NotificationSettingsTab },
   { id: 'agents', label: { en: 'Agents', fr: 'Agents' }, body: AgentsTab },
   { id: 'commands', label: { en: 'Commands', fr: 'Commandes' }, body: CommandsTab },

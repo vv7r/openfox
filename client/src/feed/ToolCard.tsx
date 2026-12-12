@@ -29,11 +29,18 @@ function ToolName({ name }: { name: string }) {
   )
 }
 
+/** The folder holding `path`: the starting point offered for an always-rule. */
+export const parentFolder = (path: string): string => path.replace(/[\\/][^\\/]*$/, '') || path.slice(0, 1)
+
 function PathConfirmation({ callId }: { callId: string }) {
   const confirmation = useApp((state) =>
     state.confirmations.find((c) => c.callId === callId || c.callId.startsWith(`${callId}-`)),
   )
+  const [folder, setFolder] = useState<string | null>(null)
   if (!confirmation) return null
+  // Commands (dangerous, --no-verify) have no folder to remember
+  const isPath = confirmation.reason !== 'dangerous_command' && confirmation.reason !== 'git_no_verify'
+  const rulePath = (folder ?? parentFolder(confirmation.paths[0] ?? '')).trim()
   return (
     <div className={styles.confirmation}>
       <strong>{t({ en: 'Permission required', fr: 'Autorisation requise' })}</strong>
@@ -48,13 +55,38 @@ function PathConfirmation({ callId }: { callId: string }) {
         >
           {t({ en: 'Allow', fr: 'Autoriser' })}
         </button>
-        <button type="button" onClick={() => void confirmPath(confirmation.callId, true, true)}>
-          {t({ en: 'Always allow', fr: 'Toujours autoriser' })}
-        </button>
         <button type="button" onClick={() => void confirmPath(confirmation.callId, false)}>
           {t({ en: 'Deny', fr: 'Refuser' })}
         </button>
       </div>
+      {isPath && (
+        <div className={styles.actions}>
+          <input
+            className={styles.answerInput}
+            aria-label={t({ en: 'Folder for the rule', fr: 'Dossier de la règle' })}
+            title={t({
+              en: 'The rule covers this folder and all its subfolders',
+              fr: 'La règle couvre ce dossier et tous ses sous-dossiers',
+            })}
+            value={rulePath}
+            onChange={(event) => setFolder(event.target.value)}
+          />
+          <button
+            type="button"
+            disabled={!rulePath}
+            onClick={() => void confirmPath(confirmation.callId, true, false, rulePath)}
+          >
+            {t({ en: 'Always allow', fr: 'Toujours autoriser' })}
+          </button>
+          <button
+            type="button"
+            disabled={!rulePath}
+            onClick={() => void confirmPath(confirmation.callId, false, false, rulePath)}
+          >
+            {t({ en: 'Always deny', fr: 'Toujours refuser' })}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

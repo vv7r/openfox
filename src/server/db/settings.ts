@@ -58,6 +58,7 @@ export const SETTINGS_KEYS = {
   DEFAULT_AGENT: 'agent.defaultAgent',
   AGENT_MODEL_OVERRIDES: 'agent.modelOverrides',
   VSCODE_REMOTE_PREFIX: 'editor.vscodeRemotePrefix',
+  PATH_RULES: 'security.pathRules',
 } as const
 
 export const SETTINGS_DEFAULTS: Record<string, string> = {
@@ -114,6 +115,7 @@ export const SETTINGS_DEFAULTS: Record<string, string> = {
   [SETTINGS_KEYS.FEATURES_PER_SESSION_MCP]: 'false',
   [SETTINGS_KEYS.MAINTENANCE_SNAPSHOT_STREAMS_MIGRATED]: 'false',
   [SETTINGS_KEYS.VSCODE_REMOTE_PREFIX]: '',
+  [SETTINGS_KEYS.PATH_RULES]: '[]',
 }
 
 export type SettingsKey = (typeof SETTINGS_KEYS)[keyof typeof SETTINGS_KEYS]

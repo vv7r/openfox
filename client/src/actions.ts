@@ -137,8 +137,9 @@ export async function switchMode(mode: string, label?: string): Promise<void> {
 export const setDangerLevel = (dangerLevel: DangerLevel) => putAndApply('danger-level', { dangerLevel })
 export const stopGeneration = () => post('stop')
 export const continueGeneration = () => post('continue')
-export const confirmPath = (callId: string, approved: boolean, alwaysAllow = false) =>
-  post('confirm-path', { callId, approved, alwaysAllow })
+/** `rulePath` also saves a rule (allow or deny, following `approved`) for that folder and everything below it. */
+export const confirmPath = (callId: string, approved: boolean, alwaysAllow = false, rulePath?: string) =>
+  post('confirm-path', { callId, approved, alwaysAllow, ...(rulePath ? { rulePath } : {}) })
 
 export async function answerQuestion(callId: string, answer: string, skip = false): Promise<void> {
   await post('answer', { callId, answer, skip })

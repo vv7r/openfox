@@ -2,7 +2,7 @@ import express from 'express'
 import cors from 'cors'
 import { createServer as createHttpServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
-import { dirname, resolve, join } from 'node:path'
+import { dirname, resolve, join, isAbsolute } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { createServer as createViteServer, type ViteDevServer } from 'vite'
 
@@ -1479,13 +1479,16 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
   // Path confirmation (REST)
   app.post('/api/sessions/:id/confirm-path', async (req, res) => {
     const sessionId = req.params.id
-    const { callId, approved, alwaysAllow } = req.body
+    const { callId, approved, alwaysAllow, rulePath } = req.body
 
     if (!callId || typeof approved !== 'boolean') {
       return res.status(400).json({ error: 'callId and approved (boolean) are required' })
     }
     if (alwaysAllow !== undefined && typeof alwaysAllow !== 'boolean') {
       return res.status(400).json({ error: 'alwaysAllow must be a boolean if provided' })
+    }
+    if (rulePath !== undefined && (typeof rulePath !== 'string' || !isAbsolute(rulePath))) {
+      return res.status(400).json({ error: 'rulePath must be an absolute path if provided' })
     }
 
     const { providePathConfirmation, getConfirmationSessionId } = await import('./tools/index.js')
@@ -1499,7 +1502,7 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
       return res.status(403).json({ error: 'Confirmation does not belong to this session' })
     }
 
-    const result = providePathConfirmation(callId, approved, alwaysAllow)
+    const result = providePathConfirmation(callId, approved, alwaysAllow, rulePath)
     if (!result.found) {
       return res.status(404).json({ error: 'No pending path confirmation with that ID' })
     }
