@@ -92,6 +92,13 @@ describe('config', () => {
     })
   })
 
+  describe('corrupt config protection', () => {
+    it('throws on invalid JSON instead of returning an empty config', async () => {
+      await writeFile(join(TEST_DIR, 'production', 'config.json'), '{"providers": []}}')
+      await expect(loadGlobalConfig('production')).rejects.toThrow(/Invalid config file/)
+    })
+  })
+
   describe('saveGlobalConfig', () => {
     it('saves config with providers array', async () => {
       const config = {

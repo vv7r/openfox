@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
-import { readFile, writeFile, mkdir, access } from 'node:fs/promises'
+import { readFile, writeFile, mkdir, access, rename } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { Mode } from './main.js'
 import { getGlobalConfigPath } from './paths.js'
@@ -201,12 +201,18 @@ export type GlobalConfig = z.infer<typeof configSchema>
 export async function loadGlobalConfig(mode: Mode, configPathOverride?: string): Promise<GlobalConfig> {
   const configPath = configPathOverride ?? getGlobalConfigPath(mode)
 
+  let content: string
   try {
-    const content = await readFile(configPath, 'utf-8')
-    const parsed = JSON.parse(content)
-    return configSchema.parse(parsed)
-  } catch {
-    return configSchema.parse({})
+    content = await readFile(configPath, 'utf-8')
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return configSchema.parse({})
+    throw err
+  }
+  // Never fall back to defaults on a broken file: the next save would overwrite every provider.
+  try {
+    return configSchema.parse(JSON.parse(content))
+  } catch (err) {
+    throw new Error(`Invalid config file ${configPath}: ${(err as Error).message}`)
   }
 }
 
@@ -288,7 +294,10 @@ export async function saveGlobalConfig(
     ...(config.defaultAgent !== undefined ? { defaultAgent: config.defaultAgent } : {}),
   }
   await mkdir(dirname(configPath), { recursive: true })
-  await writeFile(configPath, JSON.stringify(fullConfig, null, 2))
+  // Write to a temp file then rename: concurrent saves can no longer interleave into corrupt JSON.
+  const tmpPath = `${configPath}.${randomUUID()}.tmp`
+  await writeFile(tmpPath, JSON.stringify(fullConfig, null, 2))
+  await rename(tmpPath, configPath)
 }
 
 // ============================================================================
