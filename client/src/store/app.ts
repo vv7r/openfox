@@ -4,8 +4,11 @@ import type {
   ChatLLMRetryFailedPayload,
   ChatLLMRetryPayload,
   ChatPathConfirmationPayload,
+  ChatPrefillPayload,
+  ChatPrefillProgressPayload,
   ChatStatsPayload,
   ChatVisionFallbackPayload,
+  ChatDeltaPayload,
   ContextStatePayload,
   CriteriaUpdatedPayload,
   GitStatusPayload,
@@ -78,6 +81,7 @@ export interface AppState {
   chatError: string | null
   /** A launch the composer has to run, since it owns the draft and the parameter dialog. */
   llmRetry: LlmRetry | null
+  prefill: Prefill | null
   /** Keyed `${messageId}-${attachmentId}`. */
   visionFallbacks: Record<string, ChatVisionFallbackPayload>
   /** Background sessions with activity the user has not seen. */
@@ -124,6 +128,11 @@ export interface UpdateInfo {
 
 export type LlmRetry =
   { status: 'retrying'; attempt: number; retryInMs: number; error: string } | { status: 'failed'; error: string }
+
+/** The LLM call still processing its prompt: engine-measured fields arrive with chat.prefill_progress. */
+export type Prefill = { messageId: string; contextTokens: number; startedAt: number } & Partial<
+  Omit<ChatPrefillProgressPayload, 'messageId'>
+>
 
 export type AgentDialog = { kind: 'search' } | { kind: 'turn-stats'; stats: MessageStats }
 
@@ -185,6 +194,7 @@ export const SESSION_DEFAULTS = {
   queue: [],
   chatError: null,
   llmRetry: null,
+  prefill: null,
   visionFallbacks: {},
   execution: null,
   agentDialog: null,
@@ -315,6 +325,7 @@ export function applyAppMessage(message: ServerMessage): void {
       useApp.setState({
         sessions: state.sessions.map((s) => (s.id === message.sessionId ? { ...s, isRunning } : s)),
         session: session && session.id === message.sessionId ? { ...session, isRunning } : session,
+        ...(isOpen && !isRunning ? { prefill: null } : {}),
       })
       return
     }
@@ -327,6 +338,12 @@ export function applyAppMessage(message: ServerMessage): void {
         questions: payload.pendingQuestions ?? [],
         ...(payload.sessionStats ? { stats: payload.sessionStats } : {}),
         liveStats: null,
+        // Keeps the live progress of the call it already shows; without one, no call is prefilling
+        prefill: payload.prefill
+          ? state.prefill?.messageId === payload.prefill.messageId
+            ? state.prefill
+            : { ...payload.prefill }
+          : null,
       })
       return
     }
@@ -382,10 +399,37 @@ export function applyAppMessage(message: ServerMessage): void {
       useApp.setState({ chatError: null, llmRetry: { status: 'failed', error } })
       return
     }
-    case 'chat.delta':
-    case 'chat.thinking':
-      if (isOpen && state.llmRetry?.status === 'retrying') useApp.setState({ llmRetry: null })
+    case 'chat.prefill': {
+      const payload = message.payload as ChatPrefillPayload
+      // Sub-agents run inside a tool call of the top-level turn, which shows its own progress
+      if (!isOpen || payload.subAgentId) return
+      useApp.setState({
+        prefill: { messageId: payload.messageId, contextTokens: payload.contextTokens, startedAt: Date.now() },
+      })
       return
+    }
+    case 'chat.prefill_progress': {
+      if (!isOpen) return
+      const payload = message.payload as ChatPrefillProgressPayload
+      const current =
+        state.prefill?.messageId === payload.messageId
+          ? state.prefill
+          : { messageId: payload.messageId, contextTokens: payload.promptTokens, startedAt: Date.now() }
+      useApp.setState({ prefill: { ...current, ...payload } })
+      return
+    }
+    case 'chat.delta':
+    case 'chat.thinking': {
+      if (!isOpen) return
+      // The first token of the call ends its prefill
+      const ended = state.prefill?.messageId === (message.payload as ChatDeltaPayload).messageId
+      if (ended || state.llmRetry?.status === 'retrying')
+        useApp.setState({
+          ...(ended ? { prefill: null } : {}),
+          ...(state.llmRetry?.status === 'retrying' ? { llmRetry: null } : {}),
+        })
+      return
+    }
     case 'chat.vision_fallback': {
       if (!isOpen) return
       const payload = message.payload as ChatVisionFallbackPayload
@@ -416,10 +460,11 @@ export function applyAppMessage(message: ServerMessage): void {
       const payload = message.payload as { agentType?: string; reason: string }
       if (isOpen && payload.reason !== 'error' && state.llmRetry) useApp.setState({ llmRetry: null })
       if (isOpen && !payload.agentType && payload.reason !== 'waiting_for_user') useApp.setState({ liveStats: null })
+      if (isOpen && !payload.agentType && state.prefill) useApp.setState({ prefill: null })
       return
     }
     case 'chat.error':
-      if (isOpen) useApp.setState({ chatError: (message.payload as { error: string }).error })
+      if (isOpen) useApp.setState({ chatError: (message.payload as { error: string }).error, prefill: null })
       return
     case 'chat.message':
       if (isOpen && state.chatError) useApp.setState({ chatError: null })

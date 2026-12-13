@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { continueGeneration, retryAfterFailure, retryLlmNow } from '../actions'
 import { t } from '../i18n'
 import { navigate } from '../router'
-import { useApp, type LlmRetry } from '../store/app'
+import { formatTime } from '../lib/format-stats'
+import { useApp, type LlmRetry, type Prefill } from '../store/app'
+import { compactTokens } from './statsView'
 import styles from './Session.module.css'
 import shellStyles from './Shell.module.css'
 
@@ -26,6 +28,63 @@ function RetryCountdown({ retry }: { retry: Extract<LlmRetry, { status: 'retryin
       {count > 0 && t({ en: ', next try in {{count}}s', fr: ', prochain essai dans {{count}} s' }, { count })}
     </span>
   )
+}
+
+/** The prompt is still being processed: engine-measured progress when the engine reports it, elapsed time otherwise. */
+function PrefillBar({ prefill }: { prefill: Prefill }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 500)
+    return () => clearInterval(timer)
+  }, [])
+  const total = prefill.promptTokens ?? prefill.contextTokens
+  const measured = prefill.percent !== undefined
+  const details = [
+    prefill.speedTps !== undefined &&
+      t({ en: '{{speed}} tok/s', fr: '{{speed}} tok/s' }, { speed: Math.round(prefill.speedTps) }),
+    prefill.cachedTokens !== undefined &&
+      prefill.cachedTokens > 0 &&
+      t(
+        { en: '{{tokens}} from cache', fr: '{{tokens}} depuis le cache' },
+        { tokens: compactTokens(prefill.cachedTokens) },
+      ),
+    prefill.slotId !== undefined && t({ en: 'slot {{slot}}', fr: 'slot {{slot}}' }, { slot: prefill.slotId }),
+  ].filter(Boolean)
+  return (
+    <div className={styles.chatRetry} role="status" data-testid="prefill-indicator" title={details.join(' · ')}>
+      <span>
+        {measured
+          ? t(
+              {
+                en: 'Reading the prompt: {{done}} / {{total}} tokens',
+                fr: 'Lecture du prompt : {{done}} / {{total}} tokens',
+              },
+              { done: compactTokens(prefill.processedTokens ?? 0), total: compactTokens(total) },
+            )
+          : t(
+              { en: 'Reading the prompt: {{total}} tokens', fr: 'Lecture du prompt : {{total}} tokens' },
+              { total: compactTokens(total) },
+            )}
+        {prefill.etaSeconds !== undefined &&
+          t({ en: ' · {{time}} left', fr: ' · reste {{time}}' }, { time: formatTime(prefill.etaSeconds, false) })}
+        {details.length > 0 && ` · ${details.join(' · ')}`}
+      </span>
+      {measured && (
+        <span className={styles.prefillTrack} aria-hidden="true">
+          <span className={styles.prefillFill} style={{ width: `${Math.min(100, prefill.percent ?? 0)}%` }} />
+        </span>
+      )}
+      {measured && <span className={styles.prefillPercent}>{`${Math.round(prefill.percent ?? 0)} %`}</span>}
+      <span className={styles.prefillElapsed}>{formatTime((now - prefill.startedAt) / 1000, false)}</span>
+    </div>
+  )
+}
+
+function PrefillIndicator() {
+  const prefill = useApp((state) => state.prefill)
+  const running = useApp((state) => state.session?.isRunning === true)
+  if (!prefill || !running) return null
+  return <PrefillBar prefill={prefill} />
 }
 
 function LlmRetryBanner() {
@@ -103,6 +162,7 @@ export function ChatError() {
   const error = useApp((state) => state.chatError)
   return (
     <>
+      <PrefillIndicator />
       <LlmRetryBanner />
       {error && (
         <div className={styles.chatError} role="alert">

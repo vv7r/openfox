@@ -225,6 +225,31 @@
   min-width: 0;
 }
 
+.chatRetry .prefillTrack {
+  flex: 0 0 96px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgb(var(--color-bg-primary));
+}
+
+.chatRetry .prefillFill {
+  display: block;
+  height: 100%;
+  background: rgb(var(--color-accent-primary));
+  transition: width 0.2s;
+}
+
+.chatRetry .prefillPercent,
+.chatRetry .prefillElapsed {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.chatRetry .prefillElapsed {
+  color: rgb(var(--color-text-muted));
+}
+
 .chatRetry button {
   flex-shrink: 0;
   padding: 3px 8px;

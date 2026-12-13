@@ -151,3 +151,49 @@ describe('confirmationsFromServer', () => {
     expect(confirmationsFromServer(undefined, null)).toEqual({})
   })
 })
+
+describe('prefill progress', () => {
+  beforeEach(() => {
+    useApp.setState({ session: { id: 'a', isRunning: true } as Session, prefill: null })
+  })
+
+  it('starts on chat.prefill, takes the engine progress, and ends at the first token of that call', () => {
+    applyAppMessage(server('chat.prefill', { messageId: 'm1', contextTokens: 50_000 }, 'a'))
+    expect(useApp.getState().prefill).toMatchObject({ messageId: 'm1', contextTokens: 50_000 })
+
+    const progress = { messageId: 'm1', promptTokens: 52_000, processedTokens: 13_000, percent: 25, slotId: 0 }
+    applyAppMessage(server('chat.prefill_progress', progress, 'a'))
+    expect(useApp.getState().prefill).toMatchObject({ contextTokens: 50_000, percent: 25, slotId: 0 })
+
+    // A delta of another message does not end this call's prefill
+    applyAppMessage(server('chat.delta', { messageId: 'other', content: 'x' }, 'a'))
+    expect(useApp.getState().prefill).not.toBeNull()
+    applyAppMessage(server('chat.delta', { messageId: 'm1', content: 'x' }, 'a'))
+    expect(useApp.getState().prefill).toBeNull()
+  })
+
+  it('ignores sub-agent calls and other sessions', () => {
+    applyAppMessage(server('chat.prefill', { messageId: 's1', contextTokens: 10, subAgentId: 'sub' }, 'a'))
+    applyAppMessage(server('chat.prefill', { messageId: 'b1', contextTokens: 10 }, 'b'))
+    expect(useApp.getState().prefill).toBeNull()
+  })
+
+  it('keeps the live progress through a session.state of the same call, and clears without one', () => {
+    applyAppMessage(
+      server('chat.prefill_progress', { messageId: 'm1', promptTokens: 8, processedTokens: 4, percent: 50 }, 'a'),
+    )
+    const state = { session: { id: 'a', isRunning: true }, pendingConfirmations: [] }
+    applyAppMessage(
+      server('session.state', { ...state, prefill: { messageId: 'm1', contextTokens: 8, startedAt: 1 } }, 'a'),
+    )
+    expect(useApp.getState().prefill?.percent).toBe(50)
+    applyAppMessage(server('session.state', state, 'a'))
+    expect(useApp.getState().prefill).toBeNull()
+  })
+
+  it('ends when the session stops', () => {
+    applyAppMessage(server('chat.prefill', { messageId: 'm1', contextTokens: 10 }, 'a'))
+    applyAppMessage(server('session.running', { isRunning: false }, 'a'))
+    expect(useApp.getState().prefill).toBeNull()
+  })
+})

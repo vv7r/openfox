@@ -91,6 +91,7 @@ interface SessionResponse {
   activeWorkflowExecution?: WorkflowExecution | null
   pendingConfirmations?: PendingPathConfirmationPayload[]
   pendingQuestions?: PendingQuestionPayload[]
+  prefill?: { messageId: string; contextTokens: number; startedAt: number } | null
 }
 
 const socket: Socket = new Socket(onMessage, (status) => {
@@ -162,6 +163,8 @@ async function loadSession(sessionId: string): Promise<void> {
     confirmations: data.pendingConfirmations ?? [],
     questions: data.pendingQuestions ?? [],
     liveStats: null,
+    // A reload mid-prefill shows the call still processing its prompt
+    prefill: data.prefill ?? null,
   })
   if (data.lastEventSeq !== undefined) setLastEventSeq(sessionId, data.lastEventSeq)
   historyLoaded = true
