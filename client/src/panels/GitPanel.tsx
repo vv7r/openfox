@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react'
+import type { GitDiffFile, GitStatusPayload } from '@shared/protocol.js'
 import { getJson, sendJson } from '../api'
-import { reloadOpenSession } from '../controller'
+import { openPanel, reloadOpenSession } from '../controller'
 import { useLoad } from '../hooks'
 import { t } from '../i18n'
 import { PluginZone, usePluginContext } from '../plugins/Slots'
 import { useApp } from '../store/app'
+import { openTab, refreshChangedTabs } from '../store/workspace'
 import styles from './Panels.module.css'
 
 interface Branches {
@@ -48,6 +50,127 @@ function DeleteWorkspace({ onDelete }: { onDelete: (force: boolean) => Promise<s
         {t({ en: 'Cancel', fr: 'Annuler' })}
       </button>
     </>
+  )
+}
+
+/** A destructive button that asks once more before acting. */
+function ConfirmButton({
+  label,
+  confirmLabel,
+  testId,
+  onConfirm,
+}: {
+  label: string
+  confirmLabel: string
+  testId: string
+  onConfirm: () => Promise<void>
+}) {
+  const [confirming, setConfirming] = useState(false)
+  if (!confirming) {
+    return (
+      <button type="button" data-testid={testId} onClick={() => setConfirming(true)}>
+        {label}
+      </button>
+    )
+  }
+  return (
+    <>
+      <button
+        type="button"
+        data-testid={`${testId}-confirm`}
+        onClick={() => void onConfirm().finally(() => setConfirming(false))}
+      >
+        {confirmLabel}
+      </button>
+      <button type="button" onClick={() => setConfirming(false)}>
+        {t({ en: 'Cancel', fr: 'Annuler' })}
+      </button>
+    </>
+  )
+}
+
+const STATUS_LETTER: Record<GitDiffFile['status'], { letter: string; label: { en: string; fr: string } }> = {
+  added: { letter: 'A', label: { en: 'Added', fr: 'Ajouté' } },
+  modified: { letter: 'M', label: { en: 'Modified', fr: 'Modifié' } },
+  deleted: { letter: 'D', label: { en: 'Deleted', fr: 'Supprimé' } },
+}
+
+/** Uncommitted changes of the session's folder: open a diff, or throw a file's (or all) changes away. */
+function ChangesSection() {
+  const sessionId = useApp((state) => state.session?.id)
+  const files = useApp((state) => state.git?.diff.files)
+  const [error, setError] = useState<string | null>(null)
+  if (!sessionId || !files) return null
+
+  const revert = async (body: { path: string } | { all: true }) => {
+    setError(null)
+    const response = await sendJson(`/api/sessions/${sessionId}/git/revert`, 'POST', body)
+    const data = (await response.json().catch(() => ({}))) as GitStatusPayload & { error?: string }
+    if (!response.ok) {
+      setError(data.error ?? t({ en: 'Action failed', fr: 'Action échouée' }))
+      return
+    }
+    useApp.setState({ git: data })
+    refreshChangedTabs(data)
+  }
+
+  return (
+    <section data-testid="git-changes">
+      <h3 className={styles.eyebrow}>
+        {t({ en: 'Changes ({{count}})', fr: 'Modifications ({{count}})' }, { count: files.length })}
+      </h3>
+      {error && <p className={styles.error}>{error}</p>}
+      {files.length === 0 ? (
+        <p className={styles.muted}>{t({ en: 'No uncommitted change', fr: 'Aucune modification non commitée' })}</p>
+      ) : (
+        <>
+          <ul className={styles.list}>
+            {files.map((file) => (
+              <li key={file.path}>
+                <span className={styles.muted} title={t(STATUS_LETTER[file.status].label)}>
+                  {STATUS_LETTER[file.status].letter}
+                </span>
+                <button
+                  type="button"
+                  className={`${styles.link} ${styles.grow}`}
+                  title={t({ en: 'Open the diff', fr: 'Ouvrir le diff' })}
+                  onClick={() => {
+                    openTab('diff', file.path)
+                    openPanel(null)
+                  }}
+                >
+                  {file.path}
+                </button>
+                {file.additions + file.deletions > 0 && (
+                  <span className={styles.muted}>{`+${file.additions} -${file.deletions}`}</span>
+                )}
+                <ConfirmButton
+                  label={t({ en: 'Revert', fr: 'Annuler' })}
+                  confirmLabel={
+                    file.status === 'added'
+                      ? t({ en: 'Delete this new file', fr: 'Supprimer ce nouveau fichier' })
+                      : t({ en: 'Restore the committed version', fr: 'Restaurer la version commitée' })
+                  }
+                  testId="git-revert-file"
+                  onConfirm={() => revert({ path: file.path })}
+                />
+              </li>
+            ))}
+          </ul>
+          <div className={styles.row}>
+            <ConfirmButton
+              label={t({ en: 'Revert all', fr: 'Tout annuler' })}
+              confirmLabel={t({
+                en: 'Throw away every change, new files included',
+                fr: 'Jeter toutes les modifications, nouveaux fichiers compris',
+              })}
+              testId="git-revert-all"
+              onConfirm={() => revert({ all: true })}
+            />
+          </div>
+        </>
+      )}
+    </section>
   )
 }
 
@@ -102,6 +225,7 @@ function GitPanelBody() {
   return (
     <div className={styles.stack}>
       {error && <p className={styles.error}>{error}</p>}
+      <ChangesSection />
       <section>
         <h3 className={styles.eyebrow}>{t({ en: 'Branches', fr: 'Branches' })}</h3>
         <form

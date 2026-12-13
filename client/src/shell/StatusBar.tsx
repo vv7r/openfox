@@ -19,6 +19,24 @@ export function StatusBar() {
         <span className={styles.statusItem}>
           <GitBranch size={13} />
           {git.branch}
+          {git.upstream && (git.upstream.ahead > 0 || git.upstream.behind > 0) && (
+            <span
+              title={t(
+                {
+                  en: '{{ahead}} commit(s) to push, {{behind}} to pull',
+                  fr: '{{ahead}} commit(s) à pousser, {{behind}} à récupérer',
+                },
+                { ahead: git.upstream.ahead, behind: git.upstream.behind },
+              )}
+            >
+              {[
+                git.upstream.ahead > 0 && `↑${git.upstream.ahead}`,
+                git.upstream.behind > 0 && `↓${git.upstream.behind}`,
+              ]
+                .filter(Boolean)
+                .join(' ')}
+            </span>
+          )}
         </span>
       )}
       {files.length > 0 && (
