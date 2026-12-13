@@ -1,5 +1,5 @@
 import { realpath } from 'node:fs/promises'
-import { resolve, normalize, join, basename, sep, posix, win32, isAbsolute } from 'node:path'
+import { resolve, normalize, join, basename, sep, posix, win32 } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import type { ServerMessage } from '../../shared/protocol.js'
 import { createChatPathConfirmationMessage } from '../ws/protocol.js'
@@ -122,7 +122,18 @@ export interface PathRule {
   action: PathRuleAction
 }
 
-const ruleRoot = (path: string): string => normalize(path).replace(/[\\/]+$/, '') || sep
+// Rules follow the host's path rules: on Windows `\` separates and case does not count
+const hostPath = () => (process.platform === 'win32' ? win32 : posix)
+
+/** A rule's folder, normalized without a trailing separator; a root (`/`, `C:\`) stays whole. */
+function ruleRoot(path: string): string {
+  const p = hostPath()
+  const normalized = p.normalize(path)
+  return normalized === p.parse(normalized).root ? normalized : normalized.replace(/[\\/]+$/, '')
+}
+
+/** The form two paths are compared in. */
+const ruleKey = (path: string): string => (process.platform === 'win32' ? ruleRoot(path).toLowerCase() : ruleRoot(path))
 
 /** The setting holding one session's rules. */
 export const pathRulesKey = (sessionId: string): string => `security.pathRules.${sessionId}`
@@ -134,7 +145,9 @@ export function getPathRules(sessionId: string): PathRule[] {
     if (!Array.isArray(parsed)) return []
     return parsed.filter(
       (rule): rule is PathRule =>
-        typeof rule?.path === 'string' && isAbsolute(rule.path) && (rule.action === 'allow' || rule.action === 'deny'),
+        typeof rule?.path === 'string' &&
+        hostPath().isAbsolute(rule.path) &&
+        (rule.action === 'allow' || rule.action === 'deny'),
     )
   } catch {
     return []
@@ -143,10 +156,12 @@ export function getPathRules(sessionId: string): PathRule[] {
 
 /** The action of the most specific rule covering `path`: a rule covers its folder and everything below it. */
 export function matchPathRule(path: string, rules: PathRule[]): PathRuleAction | null {
+  const separator = hostPath().sep
+  const target = ruleKey(path)
   let best: { length: number; action: PathRuleAction } | null = null
   for (const rule of rules) {
-    const root = ruleRoot(rule.path)
-    const covered = path === root || path.startsWith(root.endsWith(sep) ? root : root + sep)
+    const root = ruleKey(rule.path)
+    const covered = target === root || target.startsWith(root.endsWith(separator) ? root : root + separator)
     if (covered && (!best || root.length > best.length)) best = { length: root.length, action: rule.action }
   }
   return best?.action ?? null
@@ -154,9 +169,8 @@ export function matchPathRule(path: string, rules: PathRule[]): PathRuleAction |
 
 /** Saves a rule for the session, replacing any rule on the same folder. */
 export function addPathRule(sessionId: string, path: string, action: PathRuleAction): void {
-  const root = ruleRoot(path)
-  const rules = getPathRules(sessionId).filter((rule) => ruleRoot(rule.path) !== root)
-  setSetting(pathRulesKey(sessionId), JSON.stringify([...rules, { path: root, action }]))
+  const rules = getPathRules(sessionId).filter((rule) => ruleKey(rule.path) !== ruleKey(path))
+  setSetting(pathRulesKey(sessionId), JSON.stringify([...rules, { path: ruleRoot(path), action }]))
 }
 
 /** Forgets a deleted session's rules. */

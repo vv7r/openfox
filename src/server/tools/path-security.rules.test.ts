@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { tmpdir } from 'node:os'
 
 const store = new Map<string, string>()
@@ -41,6 +41,31 @@ describe('persistent path rules, per session', () => {
     ]
     expect(matchPathRule('/home/dev/secret/a', rules)).toBe('deny')
     expect(matchPathRule('/home/dev/other/a', rules)).toBe('allow')
+  })
+
+  describe('on Windows', () => {
+    const platform = process.platform
+    beforeEach(() => Object.defineProperty(process, 'platform', { value: 'win32' }))
+    afterEach(() => Object.defineProperty(process, 'platform', { value: platform }))
+
+    it('ignores case and uses backslashes', () => {
+      const rules = [{ path: 'C:\\Users\\Dev\\', action: 'allow' as const }]
+      expect(matchPathRule('c:\\users\\dev\\nota\\x.py', rules)).toBe('allow')
+      expect(matchPathRule('C:\\Users\\Dev2\\x.py', rules)).toBeNull()
+    })
+
+    it('keeps a drive root whole', () => {
+      addPathRule('s1', 'C:\\', 'deny')
+      expect(getPathRules('s1')).toEqual([{ path: 'C:\\', action: 'deny' }])
+      expect(matchPathRule('C:\\Windows\\x.dll', getPathRules('s1'))).toBe('deny')
+      expect(matchPathRule('D:\\x', getPathRules('s1'))).toBeNull()
+    })
+
+    it('replaces a rule on the same folder whatever its case', () => {
+      addPathRule('s1', 'C:\\Users\\Dev', 'deny')
+      addPathRule('s1', 'c:\\users\\dev\\', 'allow')
+      expect(getPathRules('s1')).toEqual([{ path: 'c:\\users\\dev', action: 'allow' }])
+    })
   })
 
   it('ignores malformed and relative rules', () => {

@@ -9,6 +9,7 @@ import { deriveToolCallStatus, type ToolStatus } from '../lib/toolStatus'
 import { useApp } from '../store/app'
 import { CopyButton } from './BlockMeta'
 import { useToolViews } from './tools/loader'
+import { parentFolder } from './parentFolder'
 import styles from './Feed.module.css'
 
 const COLLAPSE_ABOVE_CHARS = 600
@@ -28,9 +29,6 @@ function ToolName({ name }: { name: string }) {
     </>
   )
 }
-
-/** The folder holding `path`: the starting point offered for an always-rule. */
-export const parentFolder = (path: string): string => path.replace(/[\\/][^\\/]*$/, '') || path.slice(0, 1)
 
 function PathConfirmation({ callId }: { callId: string }) {
   const confirmation = useApp((state) =>
