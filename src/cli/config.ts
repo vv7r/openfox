@@ -300,6 +300,27 @@ export async function saveGlobalConfig(
   await rename(tmpPath, configPath)
 }
 
+let configQueue: Promise<unknown> = Promise.resolve()
+
+/**
+ * Reads the config, applies `update` and saves the result, one call at a time in this process, so two
+ * concurrent updates cannot overwrite each other. `update` must not wait on anything; it returns null to
+ * save nothing.
+ */
+export function updateGlobalConfig<T extends Partial<GlobalConfig>>(
+  mode: Mode,
+  update: (config: GlobalConfig) => T | null,
+  configPathOverride?: string,
+): Promise<T | null> {
+  const run = configQueue.then(async () => {
+    const next = update(await loadGlobalConfig(mode, configPathOverride))
+    if (next) await saveGlobalConfig(mode, next, configPathOverride)
+    return next
+  })
+  configQueue = run.catch(() => undefined)
+  return run
+}
+
 // ============================================================================
 // Provider Helpers
 // ============================================================================

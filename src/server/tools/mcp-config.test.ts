@@ -48,6 +48,12 @@ const mockSetMcpTools = vi.fn()
 vi.mock('../../cli/config.js', () => ({
   loadGlobalConfig: (...args: unknown[]) => mockLoadGlobalConfig(...args),
   saveGlobalConfig: (...args: unknown[]) => mockSaveGlobalConfig(...args),
+  // Same contract as the real one, over the mocked load and save
+  updateGlobalConfig: async (mode: unknown, update: (config: unknown) => unknown, path?: unknown) => {
+    const next = update(await mockLoadGlobalConfig(mode, path))
+    if (next) await mockSaveGlobalConfig(mode, next, path)
+    return next
+  },
 }))
 
 vi.mock('../mcp/tool-adapter.js', () => ({

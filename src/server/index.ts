@@ -250,16 +250,19 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
   const mcpManager = new McpManager({
     onToolsDiscovered: async (name, tools) => {
       try {
-        const { loadGlobalConfig, saveGlobalConfig } = await import('../cli/config.js')
-        const mode = config.mode ?? 'production'
-        const globalConfig = await loadGlobalConfig(mode, config.globalConfigPath)
-        const mcpServers = {
-          ...((globalConfig.mcpServers ?? {}) as Record<string, import('./mcp/types.js').McpServerConfig>),
-        }
-        if (mcpServers[name]) {
-          mcpServers[name] = { ...mcpServers[name], cachedTools: tools }
-          await saveGlobalConfig(mode, { ...globalConfig, mcpServers }, config.globalConfigPath)
-        }
+        const { updateGlobalConfig } = await import('../cli/config.js')
+        await updateGlobalConfig(
+          config.mode ?? 'production',
+          (globalConfig) => {
+            const mcpServers = {
+              ...((globalConfig.mcpServers ?? {}) as Record<string, import('./mcp/types.js').McpServerConfig>),
+            }
+            if (!mcpServers[name]) return null
+            mcpServers[name] = { ...mcpServers[name], cachedTools: tools }
+            return { ...globalConfig, mcpServers }
+          },
+          config.globalConfigPath,
+        )
       } catch (err) {
         logger.warn('Failed to persist MCP tool cache', { name, error: String(err) })
       }
@@ -1237,10 +1240,12 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
     }
 
     // Persist to global config
-    const { loadGlobalConfig, saveGlobalConfig, setDefaultModelSelection } = await import('../cli/config.js')
-    const globalConfig = await loadGlobalConfig(config.mode ?? 'production', config.globalConfigPath)
-    const updatedConfig = setDefaultModelSelection(globalConfig, providerId, model)
-    await saveGlobalConfig(config.mode ?? 'production', updatedConfig, config.globalConfigPath)
+    const { updateGlobalConfig, setDefaultModelSelection } = await import('../cli/config.js')
+    const updatedConfig = (await updateGlobalConfig(
+      config.mode ?? 'production',
+      (globalConfig) => setDefaultModelSelection(globalConfig, providerId, model),
+      config.globalConfigPath,
+    ))!
 
     // Update in-memory config
     config.defaultModelSelection = updatedConfig.defaultModelSelection
@@ -2445,9 +2450,7 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
     }
 
     try {
-      const { loadGlobalConfig, saveGlobalConfig, addProvider, setDefaultModelSelection } =
-        await import('../cli/config.js')
-      const globalConfig = await loadGlobalConfig(config.mode ?? 'production', config.globalConfigPath)
+      const { updateGlobalConfig, addProvider, setDefaultModelSelection } = await import('../cli/config.js')
 
       const providerBackend = (
         backend === 'unknown' ? (detectBackendFromUrl(url) ?? 'unknown') : backend
@@ -2459,33 +2462,36 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
           ? [{ id: model, contextWindow: 200000, source: 'user' as const }]
           : []
 
-      const configWithProvider = addProvider(globalConfig, {
-        name,
-        url,
-        backend: providerBackend,
-        apiKey,
-        ...(isLocal !== undefined ? { isLocal } : {}),
-        ...(thinkingField ? { thinkingField } : {}),
-        ...(sendReasoningInMessages !== undefined ? { sendReasoningInMessages } : {}),
-        ...(authAdapter ? { authAdapter } : {}),
-        ...(transportAdapter ? { transportAdapter } : {}),
-        ...(logo ? { logo } : {}),
-        ...(icon ? { icon } : {}),
-        models: providerModels,
-        isActive: true,
-      })
-
       const firstModelId = model ?? providerModels.find((m) => m.selected)?.id ?? providerModels[0]?.id ?? 'auto'
-      // Only set default if no existing default
-      const finalConfig = configWithProvider.defaultModelSelection
-        ? configWithProvider
-        : setDefaultModelSelection(
-            configWithProvider,
-            configWithProvider.providers[configWithProvider.providers.length - 1]!.id,
-            firstModelId,
-          )
-
-      await saveGlobalConfig(config.mode ?? 'production', finalConfig, config.globalConfigPath)
+      const finalConfig = (await updateGlobalConfig(
+        config.mode ?? 'production',
+        (globalConfig) => {
+          const configWithProvider = addProvider(globalConfig, {
+            name,
+            url,
+            backend: providerBackend,
+            apiKey,
+            ...(isLocal !== undefined ? { isLocal } : {}),
+            ...(thinkingField ? { thinkingField } : {}),
+            ...(sendReasoningInMessages !== undefined ? { sendReasoningInMessages } : {}),
+            ...(authAdapter ? { authAdapter } : {}),
+            ...(transportAdapter ? { transportAdapter } : {}),
+            ...(logo ? { logo } : {}),
+            ...(icon ? { icon } : {}),
+            models: providerModels,
+            isActive: true,
+          })
+          // Only set default if no existing default
+          return configWithProvider.defaultModelSelection
+            ? configWithProvider
+            : setDefaultModelSelection(
+                configWithProvider,
+                configWithProvider.providers[configWithProvider.providers.length - 1]!.id,
+                firstModelId,
+              )
+        },
+        config.globalConfigPath,
+      ))!
 
       providerManager.setProviders(finalConfig.providers, finalConfig.defaultModelSelection ?? undefined)
       config.defaultModelSelection = finalConfig.defaultModelSelection
@@ -2520,20 +2526,18 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
     }
 
     try {
-      const { loadGlobalConfig, saveGlobalConfig } = await import('../cli/config.js')
-      const globalConfig = await loadGlobalConfig(config.mode ?? 'production', config.globalConfigPath)
-
-      const updatedVf = visionFallback
-        ? { ...globalConfig.visionFallback, ...visionFallback }
-        : globalConfig.visionFallback
-
-      const updatedConfig = {
-        ...globalConfig,
-        workspace: workdir ? { workdir } : globalConfig.workspace,
-        visionFallback: updatedVf,
-      }
-
-      await saveGlobalConfig(config.mode ?? 'production', updatedConfig, config.globalConfigPath)
+      const { updateGlobalConfig } = await import('../cli/config.js')
+      await updateGlobalConfig(
+        config.mode ?? 'production',
+        (globalConfig) => ({
+          ...globalConfig,
+          workspace: workdir ? { workdir } : globalConfig.workspace,
+          visionFallback: visionFallback
+            ? { ...globalConfig.visionFallback, ...visionFallback }
+            : globalConfig.visionFallback,
+        }),
+        config.globalConfigPath,
+      )
 
       res.json({ success: true })
     } catch (error) {
@@ -2567,26 +2571,26 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
     const updates = parsed.data
 
     try {
-      const { loadGlobalConfig, saveGlobalConfig } = await import('../cli/config.js')
-      const globalConfig = await loadGlobalConfig(config.mode ?? 'production', config.globalConfigPath)
-
+      const { updateGlobalConfig } = await import('../cli/config.js')
       const filteredUpdates = Object.fromEntries(Object.entries(updates).filter(([, v]) => v !== undefined))
 
-      const updatedConfig = {
-        ...globalConfig,
-        visionFallback: {
-          ...(globalConfig.visionFallback ?? {
-            enabled: false,
-            url: 'http://localhost:11434',
-            model: 'qwen3.5:0.8b',
-            timeout: 120,
-            backend: 'ollama' as const,
-          }),
-          ...filteredUpdates,
-        },
-      }
-
-      await saveGlobalConfig(config.mode ?? 'production', updatedConfig, config.globalConfigPath)
+      await updateGlobalConfig(
+        config.mode ?? 'production',
+        (globalConfig) => ({
+          ...globalConfig,
+          visionFallback: {
+            ...(globalConfig.visionFallback ?? {
+              enabled: false,
+              url: 'http://localhost:11434',
+              model: 'qwen3.5:0.8b',
+              timeout: 120,
+              backend: 'ollama' as const,
+            }),
+            ...filteredUpdates,
+          },
+        }),
+        config.globalConfigPath,
+      )
 
       res.json({ success: true })
     } catch (error) {
@@ -2689,18 +2693,22 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
     }
 
     try {
-      const { loadGlobalConfig, saveGlobalConfig, reorderProviders } = await import('../cli/config.js')
-      const globalConfig = await loadGlobalConfig(config.mode ?? 'production', config.globalConfigPath)
-
-      let updatedConfig: typeof globalConfig
-      try {
-        updatedConfig = reorderProviders(globalConfig, providerIds)
-      } catch {
+      const { updateGlobalConfig, reorderProviders } = await import('../cli/config.js')
+      const updatedConfig = await updateGlobalConfig(
+        config.mode ?? 'production',
+        (globalConfig) => {
+          try {
+            return reorderProviders(globalConfig, providerIds)
+          } catch {
+            return null
+          }
+        },
+        config.globalConfigPath,
+      )
+      if (!updatedConfig) {
         // Validation failure: the id set is not a permutation of current providers.
         return res.status(400).json({ error: 'providerIds must be a permutation of the current provider ids' })
       }
-
-      await saveGlobalConfig(config.mode ?? 'production', updatedConfig, config.globalConfigPath)
 
       providerManager.setProviders(updatedConfig.providers, updatedConfig.defaultModelSelection ?? undefined)
       config.defaultModelSelection = updatedConfig.defaultModelSelection
@@ -2717,15 +2725,18 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
 
   app.delete('/api/providers/:id', async (req, res) => {
     const { id } = req.params
-    const { loadGlobalConfig, saveGlobalConfig, removeProvider } = await import('../cli/config.js')
+    const { loadGlobalConfig, updateGlobalConfig, removeProvider } = await import('../cli/config.js')
     const globalConfig = await loadGlobalConfig(config.mode ?? 'production', config.globalConfigPath)
     const existingProvider = globalConfig.providers.find((p) => p.id === id)
 
     // Deleting a provider deletes the credentials (accounts) it created.
     await cascadeProviderDelete(providerAdapters.getAuth(existingProvider?.authAdapter), id)
 
-    const updatedConfig = removeProvider(globalConfig, id)
-    await saveGlobalConfig(config.mode ?? 'production', updatedConfig, config.globalConfigPath)
+    const updatedConfig = (await updateGlobalConfig(
+      config.mode ?? 'production',
+      (current) => removeProvider(current, id),
+      config.globalConfigPath,
+    ))!
 
     providerManager.setProviders(updatedConfig.providers, updatedConfig.defaultModelSelection ?? undefined)
     config.defaultModelSelection = updatedConfig.defaultModelSelection
@@ -2746,16 +2757,18 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
     const { id } = req.params
     const { isLocal } = req.body as { isLocal?: boolean }
     try {
-      const { loadGlobalConfig, saveGlobalConfig, updateProvider } = await import('../cli/config.js')
-      const globalConfig = await loadGlobalConfig(config.mode ?? 'production', config.globalConfigPath)
-      const provider = globalConfig.providers.find((p) => p.id === id)
-      if (!provider) {
-        return res.status(404).json({ error: 'Provider not found' })
-      }
+      const { updateGlobalConfig, updateProvider } = await import('../cli/config.js')
       const updates: Record<string, unknown> = {}
       if (isLocal !== undefined) updates['isLocal'] = isLocal
-      const updatedConfig = updateProvider(globalConfig, id, updates)
-      await saveGlobalConfig(config.mode ?? 'production', updatedConfig, config.globalConfigPath)
+      const updatedConfig = await updateGlobalConfig(
+        config.mode ?? 'production',
+        (globalConfig) =>
+          globalConfig.providers.some((p) => p.id === id) ? updateProvider(globalConfig, id, updates) : null,
+        config.globalConfigPath,
+      )
+      if (!updatedConfig) {
+        return res.status(404).json({ error: 'Provider not found' })
+      }
       providerManager.setProviders(updatedConfig.providers, updatedConfig.defaultModelSelection ?? undefined)
       config.defaultModelSelection = updatedConfig.defaultModelSelection
       res.json({ success: true, provider: updatedConfig.providers.find((p) => p.id === id) })
@@ -2795,12 +2808,7 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
       icon?: string | null
     }
     try {
-      const { loadGlobalConfig, saveGlobalConfig, updateProvider } = await import('../cli/config.js')
-      const globalConfig = await loadGlobalConfig(config.mode ?? 'production', config.globalConfigPath)
-      const provider = globalConfig.providers.find((p) => p.id === id)
-      if (!provider) {
-        return res.status(404).json({ error: 'Provider not found' })
-      }
+      const { updateGlobalConfig, updateProvider } = await import('../cli/config.js')
       const updates: Record<string, unknown> = {}
       if (name !== undefined) updates['name'] = name
       if (url !== undefined) updates['url'] = url
@@ -2816,8 +2824,15 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
       if (modelConfigs !== undefined) {
         updates['models'] = buildModelConfigs(modelConfigs as ModelConfigInput[])
       }
-      const updatedConfig = updateProvider(globalConfig, id, updates)
-      await saveGlobalConfig(config.mode ?? 'production', updatedConfig, config.globalConfigPath)
+      const updatedConfig = await updateGlobalConfig(
+        config.mode ?? 'production',
+        (globalConfig) =>
+          globalConfig.providers.some((p) => p.id === id) ? updateProvider(globalConfig, id, updates) : null,
+        config.globalConfigPath,
+      )
+      if (!updatedConfig) {
+        return res.status(404).json({ error: 'Provider not found' })
+      }
       providerManager.setProviders(updatedConfig.providers, updatedConfig.defaultModelSelection ?? undefined)
       config.defaultModelSelection = updatedConfig.defaultModelSelection
 
@@ -2848,7 +2863,7 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
       return res.status(400).json({ error: 'thinkingEnabled must be a boolean' })
     }
     try {
-      const { loadGlobalConfig, saveGlobalConfig, updateProvider } = await import('../cli/config.js')
+      const { loadGlobalConfig, updateGlobalConfig, updateProvider } = await import('../cli/config.js')
       const globalConfig = await loadGlobalConfig(config.mode ?? 'production', config.globalConfigPath)
       const provider = globalConfig.providers.find((p) => p.id === id)
       if (!provider) {
@@ -2862,17 +2877,30 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
       if (thinkingLevel !== undefined && !isReasoningEffortValidForModel(thinkingLevel, targetModel)) {
         return res.status(400).json({ error: `Invalid reasoning effort '${thinkingLevel}'` })
       }
-      const updatedModels = models.map((m) =>
-        m.id === modelId
-          ? {
-              ...m,
-              ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
-              ...(thinkingEnabled !== undefined ? { thinkingEnabled } : {}),
-            }
-          : m,
+      // Validated on the snapshot above, applied to the config as it is when the update runs
+      const updatedConfig = await updateGlobalConfig(
+        config.mode ?? 'production',
+        (current) => {
+          const currentModels = current.providers.find((p) => p.id === id)?.models
+          if (!currentModels) return null
+          return updateProvider(current, id, {
+            models: currentModels.map((m) =>
+              m.id === modelId
+                ? {
+                    ...m,
+                    ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
+                    ...(thinkingEnabled !== undefined ? { thinkingEnabled } : {}),
+                  }
+                : m,
+            ),
+          })
+        },
+        config.globalConfigPath,
       )
-      const updatedConfig = updateProvider(globalConfig, id, { models: updatedModels })
-      await saveGlobalConfig(config.mode ?? 'production', updatedConfig, config.globalConfigPath)
+      if (!updatedConfig) {
+        return res.status(404).json({ error: 'Provider not found' })
+      }
+      const updatedModels = updatedConfig.providers.find((p) => p.id === id)?.models ?? []
       // Keep the in-memory provider in sync without clobbering enriched state.
       await providerManager.updateModelSettings(id, modelId, {
         ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
@@ -2894,10 +2922,12 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
 
     // Persist the model selection to config
     const llmClient = getLLMClient()
-    const { loadGlobalConfig, saveGlobalConfig, setDefaultModelSelection } = await import('../cli/config.js')
-    const globalConfig = await loadGlobalConfig(config.mode ?? 'production', config.globalConfigPath)
-    const updatedConfig = setDefaultModelSelection(globalConfig, id as string, llmClient.getModel())
-    await saveGlobalConfig(config.mode ?? 'production', updatedConfig, config.globalConfigPath)
+    const { updateGlobalConfig, setDefaultModelSelection } = await import('../cli/config.js')
+    await updateGlobalConfig(
+      config.mode ?? 'production',
+      (globalConfig) => setDefaultModelSelection(globalConfig, id as string, llmClient.getModel()),
+      config.globalConfigPath,
+    )
 
     res.json({
       success: true,
@@ -3025,15 +3055,16 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
       const server = mcpManager.getServer(name)
 
       // Persist to global config
-      const { loadGlobalConfig, saveGlobalConfig } = await import('../cli/config.js')
-      const globalConfig = await loadGlobalConfig(config.mode ?? 'production', config.globalConfigPath)
-      const updatedMcpServers = { ...(globalConfig.mcpServers ?? {}), [name]: serverCfg }
-      await saveGlobalConfig(
+      const { updateGlobalConfig } = await import('../cli/config.js')
+      await updateGlobalConfig(
         config.mode ?? 'production',
-        {
+        (globalConfig) => ({
           ...globalConfig,
-          mcpServers: updatedMcpServers as Record<string, import('./mcp/types.js').McpServerConfig>,
-        },
+          mcpServers: { ...(globalConfig.mcpServers ?? {}), [name]: serverCfg } as Record<
+            string,
+            import('./mcp/types.js').McpServerConfig
+          >,
+        }),
         config.globalConfigPath,
       )
 
@@ -3111,7 +3142,7 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
     }
 
     try {
-      const { loadGlobalConfig, saveGlobalConfig } = await import('../cli/config.js')
+      const { loadGlobalConfig, updateGlobalConfig } = await import('../cli/config.js')
       const { applyMcpServerUpdate } = await import('./mcp/update-server.js')
 
       const globalConfig = await loadGlobalConfig(config.mode ?? 'production', config.globalConfigPath)
@@ -3139,8 +3170,11 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
         persistedCfg: mcpServers[name],
         mcpManager,
         save: async (cfg) => {
-          mcpServers[name] = cfg
-          await saveGlobalConfig(config.mode ?? 'production', { ...globalConfig, mcpServers }, config.globalConfigPath)
+          await updateGlobalConfig(
+            config.mode ?? 'production',
+            (current) => ({ ...current, mcpServers: { ...(current.mcpServers ?? {}), [name]: cfg } }),
+            config.globalConfigPath,
+          )
         },
       })
 
@@ -3177,15 +3211,16 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
     await clearMcpOAuthEntry(name)
 
     // Persist to global config
-    const { loadGlobalConfig, saveGlobalConfig } = await import('../cli/config.js')
-    const globalConfig = await loadGlobalConfig(config.mode ?? 'production', config.globalConfigPath)
-    const updatedMcpServers = { ...(globalConfig.mcpServers ?? {}) }
-    delete updatedMcpServers[name]
-    await saveGlobalConfig(
+    const { updateGlobalConfig } = await import('../cli/config.js')
+    await updateGlobalConfig(
       config.mode ?? 'production',
-      {
-        ...globalConfig,
-        mcpServers: updatedMcpServers as Record<string, import('./mcp/types.js').McpServerConfig>,
+      (globalConfig) => {
+        const updatedMcpServers = { ...(globalConfig.mcpServers ?? {}) }
+        delete updatedMcpServers[name]
+        return {
+          ...globalConfig,
+          mcpServers: updatedMcpServers as Record<string, import('./mcp/types.js').McpServerConfig>,
+        }
       },
       config.globalConfigPath,
     )
@@ -3380,23 +3415,25 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
       // Persist disabledTools to global config
       const server = mcpManager.getServer(name)
       if (server) {
-        const { loadGlobalConfig, saveGlobalConfig } = await import('../cli/config.js')
-        const globalConfig = await loadGlobalConfig(config.mode ?? 'production', config.globalConfigPath)
-        const mcpServers = { ...(globalConfig.mcpServers ?? {}) }
-        const serverCfg = mcpServers[name]
-        if (serverCfg) {
-          const disabledTools = server.tools.filter((t) => !t.enabled).map((t) => t.name)
-          const cfg = { ...serverCfg, ...(disabledTools.length > 0 ? { disabledTools } : { disabledTools: undefined }) }
-          mcpServers[name] = cfg
-          await saveGlobalConfig(
-            config.mode ?? 'production',
-            {
+        const { updateGlobalConfig } = await import('../cli/config.js')
+        const disabledTools = server.tools.filter((t) => !t.enabled).map((t) => t.name)
+        await updateGlobalConfig(
+          config.mode ?? 'production',
+          (globalConfig) => {
+            const mcpServers = { ...(globalConfig.mcpServers ?? {}) }
+            const serverCfg = mcpServers[name]
+            if (!serverCfg) return null
+            mcpServers[name] = {
+              ...serverCfg,
+              ...(disabledTools.length > 0 ? { disabledTools } : { disabledTools: undefined }),
+            }
+            return {
               ...globalConfig,
               mcpServers: mcpServers as Record<string, import('./mcp/types.js').McpServerConfig>,
-            },
-            config.globalConfigPath,
-          )
-        }
+            }
+          },
+          config.globalConfigPath,
+        )
       }
 
       await rebuildMcpTools()

@@ -45,10 +45,12 @@ export function createProviderAuthRoutes(
       const { challenge, completion } = await adapter.beginLogin({ providerId: provider.id })
       void completion
         .then(async ({ credentialRef }) => {
-          const { loadGlobalConfig, saveGlobalConfig, updateProvider } = await import('../../cli/config.js')
-          const globalConfig = await loadGlobalConfig(config.mode ?? 'production', config.globalConfigPath)
-          const updatedConfig = updateProvider(globalConfig, provider.id, { credentialRef, authAdapter: adapter.id })
-          await saveGlobalConfig(config.mode ?? 'production', updatedConfig, config.globalConfigPath)
+          const { updateGlobalConfig, updateProvider } = await import('../../cli/config.js')
+          const updatedConfig = (await updateGlobalConfig(
+            config.mode ?? 'production',
+            (globalConfig) => updateProvider(globalConfig, provider.id, { credentialRef, authAdapter: adapter.id }),
+            config.globalConfigPath,
+          ))!
           providerManager.setProviders(updatedConfig.providers, updatedConfig.defaultModelSelection ?? undefined)
         })
         .catch((err) => {
@@ -99,18 +101,20 @@ export function createProviderAuthRoutes(
       }
     }
 
-    const { loadGlobalConfig, saveGlobalConfig } = await import('../../cli/config.js')
-    const globalConfig = await loadGlobalConfig(config.mode ?? 'production', config.globalConfigPath)
-    const updatedConfig = {
-      ...globalConfig,
-      providers: globalConfig.providers.map((item) => {
-        if (item.id !== provider.id) return item
-        const updated: Provider = { ...item }
-        delete updated.credentialRef
-        return updated
+    const { updateGlobalConfig } = await import('../../cli/config.js')
+    const updatedConfig = (await updateGlobalConfig(
+      config.mode ?? 'production',
+      (globalConfig) => ({
+        ...globalConfig,
+        providers: globalConfig.providers.map((item) => {
+          if (item.id !== provider.id) return item
+          const updated: Provider = { ...item }
+          delete updated.credentialRef
+          return updated
+        }),
       }),
-    }
-    await saveGlobalConfig(config.mode ?? 'production', updatedConfig, config.globalConfigPath)
+      config.globalConfigPath,
+    ))!
     providerManager.setProviders(updatedConfig.providers, updatedConfig.defaultModelSelection ?? undefined)
     res.json({ success: true })
   })

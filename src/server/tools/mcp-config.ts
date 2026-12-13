@@ -3,7 +3,7 @@ import type { McpManager } from '../mcp/manager.js'
 import { createTool, validateActionWithPermission } from './tool-helpers.js'
 import type { McpServerConfig } from '../mcp/types.js'
 import type { Mode } from '../../cli/main.js'
-import { loadGlobalConfig, saveGlobalConfig } from '../../cli/config.js'
+import { loadGlobalConfig, updateGlobalConfig } from '../../cli/config.js'
 import { createMcpTools } from '../mcp/tool-adapter.js'
 import { applyMcpServerUpdate } from '../mcp/update-server.js'
 
@@ -148,10 +148,14 @@ export const mcpConfigTool: Tool = createTool<McpConfigArgs>(
     async function persistAndRebuild(
       updater: (config: Record<string, McpServerConfig>) => Record<string, McpServerConfig>,
     ): Promise<void> {
-      const globalConfig = await loadGlobalConfig(mcpConfigMode, mcpConfigPath)
-      const mcpServers = { ...((globalConfig.mcpServers ?? {}) as Record<string, McpServerConfig>) }
-      const updated = updater(mcpServers)
-      await saveGlobalConfig(mcpConfigMode, { ...globalConfig, mcpServers: updated }, mcpConfigPath)
+      await updateGlobalConfig(
+        mcpConfigMode,
+        (globalConfig) => ({
+          ...globalConfig,
+          mcpServers: updater({ ...((globalConfig.mcpServers ?? {}) as Record<string, McpServerConfig>) }),
+        }),
+        mcpConfigPath,
+      )
     }
 
     const APPLY_PROMPT_MESSAGE = 'Tool changes are announced automatically.'
@@ -273,8 +277,11 @@ export const mcpConfigTool: Tool = createTool<McpConfigArgs>(
         persistedCfg: mcpServers[args.name],
         mcpManager: mcpManagerForTools,
         save: async (cfg) => {
-          mcpServers[args.name!] = cfg
-          await saveGlobalConfig(mcpConfigMode, { ...globalConfig, mcpServers }, mcpConfigPath)
+          await updateGlobalConfig(
+            mcpConfigMode,
+            (current) => ({ ...current, mcpServers: { ...(current.mcpServers ?? {}), [args.name!]: cfg } }),
+            mcpConfigPath,
+          )
         },
       })
 

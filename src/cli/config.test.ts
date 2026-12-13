@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { mkdir, writeFile, rm } from 'node:fs/promises'
+import { mkdir, readFile, writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 
@@ -96,6 +96,42 @@ describe('config', () => {
     it('throws on invalid JSON instead of returning an empty config', async () => {
       await writeFile(join(TEST_DIR, 'production', 'config.json'), '{"providers": []}}')
       await expect(loadGlobalConfig('production')).rejects.toThrow(/Invalid config file/)
+    })
+  })
+
+  describe('concurrent saves', () => {
+    it('concurrent saves of sizes one byte apart leave valid JSON', async () => {
+      // With a plain writeFile this leaves a trailing `}` behind nearly every time
+      const workdir = '/w'.repeat(100_000)
+      const save = (id: string) =>
+        saveGlobalConfig('production', { providers: [], workspace: { workdir }, activeProviderId: id })
+      for (let round = 0; round < 20; round++) {
+        await Promise.all([save('xx'), save('x')])
+        const raw = await readFile(join(TEST_DIR, 'production', 'config.json'), 'utf-8')
+        expect(() => JSON.parse(raw)).not.toThrow()
+      }
+    })
+
+    it('concurrent updates keep every change', async () => {
+      const { updateGlobalConfig } = await import('./config.js')
+      await Promise.all(
+        Array.from({ length: 10 }, (_, i) =>
+          updateGlobalConfig('production', (config) => ({
+            ...config,
+            mcpServers: { ...config.mcpServers, [`server${i}`]: { transport: 'stdio', command: 'x' } },
+          })),
+        ),
+      )
+      const loaded = await loadGlobalConfig('production')
+      expect(Object.keys(loaded.mcpServers ?? {}).sort()).toEqual(
+        Array.from({ length: 10 }, (_, i) => `server${i}`).sort(),
+      )
+    })
+
+    it('saves nothing when the update returns null', async () => {
+      const { updateGlobalConfig } = await import('./config.js')
+      expect(await updateGlobalConfig('production', () => null)).toBeNull()
+      await expect(readFile(join(TEST_DIR, 'production', 'config.json'), 'utf-8')).rejects.toThrow()
     })
   })
 
