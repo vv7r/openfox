@@ -142,6 +142,21 @@ function formatUptime(ms: number): string {
   return minutes > 0 ? `${minutes}m ${seconds % 60}s` : `${seconds}s`
 }
 
+/** What a background_process wait ended on; an unknown reason shows as is. */
+const WAIT_REASON: Record<string, Translation> = {
+  success: { en: 'Finished successfully', fr: 'Terminé avec succès' },
+  failed: { en: 'Failed', fr: 'En échec' },
+  signalled: { en: 'Killed by a signal', fr: 'Tué par un signal' },
+  error: { en: 'Error', fr: 'Erreur' },
+  cancelled: { en: 'Stopped', fr: 'Arrêté' },
+  runtime_timeout: { en: 'Ran past its time limit', fr: 'A dépassé sa durée maximale' },
+  timeout: { en: 'Still running (wait timed out)', fr: 'Toujours en cours (attente expirée)' },
+  not_found: { en: 'Process not found', fr: 'Processus introuvable' },
+  unknown: { en: 'Unknown (server restarted)', fr: 'Inconnu (serveur redémarré)' },
+  aborted: { en: 'Wait cancelled', fr: 'Attente annulée' },
+  busy: { en: 'Another wait is running', fr: 'Une autre attente est en cours' },
+}
+
 function BackgroundProcessView({ result, action }: ViewProps) {
   const data = parse(result)
   if (!data) return <Raw result={result} />
@@ -191,6 +206,25 @@ function BackgroundProcessView({ result, action }: ViewProps) {
             )}
           </p>
         )}
+      </div>
+    )
+  }
+  if (action === 'wait') {
+    // A process that had already finished reports how it ended in terminalReason
+    const reason = String(
+      data['reason'] === 'already_finished' ? (data['terminalReason'] ?? '') : (data['reason'] ?? ''),
+    )
+    return (
+      <div className={styles.stack}>
+        <Field label={{ en: 'Outcome', fr: 'Résultat' }}>{t(WAIT_REASON[reason] ?? { en: reason, fr: reason })}</Field>
+        {data['exitCode'] != null && (
+          <Field label={{ en: 'Exit code', fr: 'Code de sortie' }}>{Number(data['exitCode'])}</Field>
+        )}
+        {typeof data['signal'] === 'string' && <Field label={{ en: 'Signal', fr: 'Signal' }}>{data['signal']}</Field>}
+        {data['durationMs'] != null && (
+          <Field label={{ en: 'Waited', fr: 'Attente' }}>{formatUptime(Number(data['durationMs']))}</Field>
+        )}
+        {typeof data['detail'] === 'string' && <p className={styles.note}>{data['detail']}</p>}
       </div>
     )
   }
