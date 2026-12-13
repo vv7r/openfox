@@ -134,7 +134,7 @@ async function searchSearxng(
   }))
 }
 
-async function searchKeenable(
+export async function searchKeenable(
   query: string,
   maxResults: number,
   apiKey: string | undefined,

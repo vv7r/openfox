@@ -348,10 +348,11 @@ function SearchEngine() {
         <select className={styles.select} value={engine} onChange={(event) => set('search.engine', event.target.value)}>
           <option value="">{t({ en: 'None', fr: 'Aucun' })}</option>
           <option value="tavily">{t({ en: 'Tavily', fr: 'Tavily' })}</option>
+          <option value="keenable">{t({ en: 'Keenable (no key needed)', fr: 'Keenable (sans clé)' })}</option>
           <option value="searxng">{t({ en: 'SearXNG', fr: 'SearXNG' })}</option>
         </select>
       </label>
-      {(engine === 'tavily' || engine === 'searxng') && (
+      {(engine === 'tavily' || engine === 'searxng' || engine === 'keenable') && (
         <TestButton
           testId="search-test"
           label={{ en: 'Test search', fr: 'Tester la recherche' }}
@@ -367,6 +368,14 @@ export function ToolsTab() {
     <>
       <SearchEngine />
       <TextSetting settingKey="search.tavilyApiKey" secret label={{ en: 'Tavily API key', fr: 'Clé API Tavily' }} />
+      <TextSetting
+        settingKey="search.keenableApiKey"
+        secret
+        label={{
+          en: 'Keenable API key (optional, higher limits)',
+          fr: 'Clé API Keenable (facultative, limites plus élevées)',
+        }}
+      />
       <TextSetting settingKey="search.searxngUrl" label={{ en: 'SearXNG URL', fr: 'URL SearXNG' }} />
       <TextSetting settingKey="search.searxngApiKey" secret label={{ en: 'SearXNG API key', fr: 'Clé API SearXNG' }} />
       <ShellSetting />
@@ -444,7 +453,7 @@ function TestButton({ label, testId, run }: { label: Text; testId: string; run: 
   )
 }
 
-const SEARCH_KEYS = 'search.tavilyApiKey,search.searxngUrl,search.searxngApiKey'
+const SEARCH_KEYS = 'search.tavilyApiKey,search.searxngUrl,search.searxngApiKey,search.keenableApiKey'
 
 /** Reads the keys when clicked: the fields above save themselves and this one must see that. */
 async function runSearchTest(engine: string): Promise<Response> {
@@ -454,11 +463,13 @@ async function runSearchTest(engine: string): Promise<Response> {
     'POST',
     engine === 'tavily'
       ? { engine, tavilyApiKey: saved['search.tavilyApiKey'] || undefined }
-      : {
-          engine,
-          searxngUrl: saved['search.searxngUrl'] || undefined,
-          searxngApiKey: saved['search.searxngApiKey'] || undefined,
-        },
+      : engine === 'keenable'
+        ? { engine, keenableApiKey: saved['search.keenableApiKey'] || undefined }
+        : {
+            engine,
+            searxngUrl: saved['search.searxngUrl'] || undefined,
+            searxngApiKey: saved['search.searxngApiKey'] || undefined,
+          },
   )
 }
 

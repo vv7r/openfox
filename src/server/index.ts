@@ -2143,11 +2143,12 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
 
   // Test search engine connection
   app.post('/api/search/test', async (req, res) => {
-    const { engine, tavilyApiKey, searxngUrl, searxngApiKey } = req.body as {
+    const { engine, tavilyApiKey, searxngUrl, searxngApiKey, keenableApiKey } = req.body as {
       engine?: string
       tavilyApiKey?: string
       searxngUrl?: string
       searxngApiKey?: string
+      keenableApiKey?: string
     }
 
     try {
@@ -2190,6 +2191,13 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
           return res.status(400).json({ success: false, error: `SearXNG error (${response.status}): ${body}` })
         }
         return res.json({ success: true, message: 'SearXNG connection OK' })
+      }
+
+      if (engine === 'keenable') {
+        const { searchKeenable } = await import('./tools/web-search.js')
+        const key = keenableApiKey || process.env['KEENABLE_API_KEY'] || undefined
+        await searchKeenable('test', 1, key, AbortSignal.timeout(10000))
+        return res.json({ success: true, message: 'Keenable connection OK' })
       }
 
       return res.status(400).json({ success: false, error: 'Invalid engine' })
