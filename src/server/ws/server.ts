@@ -59,7 +59,7 @@ export function signalMcpReady(): void {
 }
 
 import { getAuthConfig, isValidToken } from '../auth.js'
-import { getGitBranch, getGitDiffFiles } from '../git/diff.js'
+import { getGitBranch, getGitDiffFiles, getGitUpstream } from '../git/diff.js'
 import {
   parseClientMessage,
   serializeServerMessage,
@@ -84,11 +84,17 @@ function hashContent(content: string): string {
   return createHash('sha256').update(content).digest('hex')
 }
 
-async function moduleGitDiff(cwd: string): Promise<{ hash: string; files: GitDiffFile[] }> {
-  const files = await getGitDiffFiles(cwd)
-  const raw = files.map((f) => `${f.status}\t${f.path}`).join('\n')
+async function moduleGitDiff(
+  cwd: string,
+): Promise<{ hash: string; files: GitDiffFile[]; upstream: { ahead: number; behind: number } | null }> {
+  const [files, upstream] = await Promise.all([getGitDiffFiles(cwd), getGitUpstream(cwd)])
+  // A commit or a push changes ahead/behind without touching the files: it must resend too
+  const raw = [
+    ...files.map((f) => `${f.status}\t${f.path}`),
+    ...(upstream ? [`upstream\t${upstream.ahead}\t${upstream.behind}`] : []),
+  ].join('\n')
   const hash = raw ? hashContent(raw) : ''
-  return { hash, files }
+  return { hash, files, upstream }
 }
 
 const moduleWorkdirLastHash = new Map<string, string>()
@@ -106,11 +112,11 @@ function moduleGitPoll(workdir: string) {
   ;(async () => {
     try {
       const branch = await moduleGitBranch(workdir)
-      const { hash, files } = await moduleGitDiff(workdir)
+      const { hash, files, upstream } = await moduleGitDiff(workdir)
       const lastHash = moduleWorkdirLastHash.get(workdir)
       if (hash !== lastHash) {
         moduleWorkdirLastHash.set(workdir, hash)
-        const msg = createGitStatusMessage(branch, files)
+        const msg = createGitStatusMessage(branch, files, upstream)
         const activeClients = moduleClients
         const sendFn = moduleEnqueueSend
         if (!activeClients || !sendFn) return
@@ -658,8 +664,8 @@ export function createWebSocketServer(
         ;(async () => {
           const branch = await moduleGitBranch(effectiveWorkdir)
           if (!branch) return
-          const { files } = await moduleGitDiff(effectiveWorkdir)
-          broadcastForSession(updatedSession.id, createGitStatusMessage(branch, files))
+          const { files, upstream } = await moduleGitDiff(effectiveWorkdir)
+          broadcastForSession(updatedSession.id, createGitStatusMessage(branch, files, upstream))
         })()
       }
     }
@@ -943,8 +949,8 @@ async function handleClientMessage(
       // Send initial git status immediately
       if (effectiveWorkdir) {
         const branch = await moduleGitBranch(effectiveWorkdir)
-        const { files } = await moduleGitDiff(effectiveWorkdir)
-        const msg = createGitStatusMessage(branch, files)
+        const { files, upstream } = await moduleGitDiff(effectiveWorkdir)
+        const msg = createGitStatusMessage(branch, files, upstream)
         send(msg)
         if (branch) moduleStartGitPolling(effectiveWorkdir)
       }

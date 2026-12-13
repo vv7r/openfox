@@ -573,6 +573,8 @@ export interface GitStatusPayload {
   diff: {
     files: GitDiffFile[]
   }
+  /** Commits ahead of and behind the branch's upstream; absent without one. */
+  upstream?: { ahead: number; behind: number }
 }
 
 export interface GitDiffFile {

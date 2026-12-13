@@ -190,9 +190,14 @@ export function createProjectListMessage(
 export function createGitStatusMessage(
   branch: string | null,
   diffFiles: import('../../shared/protocol.js').GitDiffFile[],
+  upstream?: { ahead: number; behind: number } | null,
   correlationId?: string,
 ): ServerMessage<import('../../shared/protocol.js').GitStatusPayload> {
-  return createServerMessage('git.status', { branch, diff: { files: diffFiles } }, correlationId)
+  return createServerMessage(
+    'git.status',
+    { branch, diff: { files: diffFiles }, ...(upstream ? { upstream } : {}) },
+    correlationId,
+  )
 }
 
 // Chat messages - all include messageId to identify which message to update

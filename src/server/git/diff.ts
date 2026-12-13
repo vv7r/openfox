@@ -55,7 +55,8 @@ function listChangedFiles(cwd: string): Promise<GitDiffFile[]> {
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     })
-    const statusProc = spawn('git', ['status', '--porcelain', '--ignore-submodules=none'], {
+    // -uall lists the files of an untracked folder, not the folder alone
+    const statusProc = spawn('git', ['status', '--porcelain', '--ignore-submodules=none', '-uall'], {
       cwd,
       env,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -158,6 +159,13 @@ export async function formatGitDiffFiles(
   const files = await getGitDiffFiles(cwd, context)
   if (files.length === 0) return '(none)'
   return files.map((f) => `- ${f.path} (${f.status})`).join('\n')
+}
+
+/** Commits ahead of and behind the branch's upstream; null without an upstream or outside a repository. */
+export async function getGitUpstream(cwd: string): Promise<{ ahead: number; behind: number } | null> {
+  const stdout = await captureGit(cwd, ['rev-list', '--left-right', '--count', 'HEAD...@{upstream}'])
+  const match = /^(\d+)\s+(\d+)/.exec(stdout?.trim() ?? '')
+  return match ? { ahead: Number(match[1]), behind: Number(match[2]) } : null
 }
 
 export async function nativeGetGitBranch(cwd: string): Promise<string | null> {

@@ -3557,6 +3557,30 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
       return session ? (session.workspace ?? session.workdir) : undefined
     }),
   )
+  // Throws away the changes of one file, or of the whole working tree, from the git panel
+  app.post('/api/sessions/:id/git/revert', async (req, res) => {
+    const { path, all } = req.body as { path?: unknown; all?: unknown }
+    if (all !== true && (typeof path !== 'string' || !path)) {
+      return res.status(400).json({ error: 'path (string) or all: true is required' })
+    }
+    const session = sessionManager.getSession(req.params.id)
+    if (!session) return res.status(404).json({ error: 'Session not found' })
+    const workdir = sessionManager.getEffectiveWorkdir(session.id)
+    try {
+      const { revertAll, revertFile } = await import('./git/revert.js')
+      if (all === true) await revertAll(workdir)
+      else await revertFile(workdir, path as string)
+      const { getGitBranch, getGitDiffFiles, getGitUpstream } = await import('./git/diff.js')
+      const [branch, files, upstream] = await Promise.all([
+        getGitBranch(workdir),
+        getGitDiffFiles(workdir),
+        getGitUpstream(workdir),
+      ])
+      res.json({ branch, diff: { files }, ...(upstream ? { upstream } : {}) })
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : 'Revert failed' })
+    }
+  })
   app.use(
     '/api/projects/:id/workspace',
     createWorkspaceFilesRoutes((projectId) => getProject(projectId)?.workdir),
