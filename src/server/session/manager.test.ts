@@ -223,7 +223,7 @@ describe('SessionManager', () => {
     expect(manager.requireSession(session.id).nightMode).toBe(false)
   })
 
-  it('inherits project MCP overrides on createSession and cleans up on deleteSession', async () => {
+  it('starts every MCP server off on createSession and cleans up on deleteSession', async () => {
     const { updateProject } = await import('../db/projects.js')
     const { getSessionDisabledServers } = await import('../mcp/session-overrides.js')
 
@@ -236,7 +236,8 @@ describe('SessionManager', () => {
     })
 
     const session = manager.createSession(projectId, 'MCP Project Session')
-    expect(getSessionDisabledServers(session.id)).toEqual(['server-disabled-1', 'server-disabled-2'])
+    // Even the server the project enables starts off: the MCP panel turns it on per session
+    expect(getSessionDisabledServers(session.id)).toEqual(['server-disabled-1', 'server-disabled-2', 'server-enabled'])
 
     manager.deleteSession(session.id)
     expect(getSessionDisabledServers(session.id)).toEqual([])

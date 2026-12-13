@@ -125,6 +125,16 @@ describe('session-overrides', () => {
       expect(getSessionDisabledServers(sessionId)).toEqual(['direct-disabled-server'])
     })
 
+    it('starts a new session with every MCP server disabled, even enabled ones', () => {
+      setGlobalMcpServersProvider(() => [
+        { name: 'alpha', disabled: false },
+        { name: 'beta', disabled: true },
+      ])
+      initSessionMcpOverrides('session-test-all-off', 'any-project', { gamma: { disabled: false } })
+      expect(getSessionDisabledServers('session-test-all-off').sort()).toEqual(['alpha', 'beta', 'gamma'])
+      setGlobalMcpServersProvider(null)
+    })
+
     it('clears session overrides on clearSessionOverrides', () => {
       const sessionId = 'session-test-3'
       setSessionDisabledServers(sessionId, ['server1', 'server2'])

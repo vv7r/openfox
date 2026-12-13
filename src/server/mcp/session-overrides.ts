@@ -101,7 +101,9 @@ export function initSessionMcpOverrides(
 ): void {
   try {
     const project = projectOverrides !== undefined ? { mcpOverrides: projectOverrides } : getProject(projectId)
-    const disabledServers = computeDisabledServersForProject(project?.mcpOverrides)
+    // A new session starts with every MCP server off; the MCP panel turns them on for that session
+    const known = (globalMcpServersProvider?.() ?? []).map((server) => server.name)
+    const disabledServers = [...new Set([...known, ...Object.keys(project?.mcpOverrides ?? {})])]
     if (disabledServers.length > 0) {
       setSessionDisabledServers(sessionId, disabledServers)
     }
