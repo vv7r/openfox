@@ -1589,6 +1589,14 @@ describe('path-security', () => {
 
   describe('extractSensitivePathsFromCommand', () => {
     describe('dotenv files', () => {
+      it('expands an unquoted ~/ to home, not to the working directory', () => {
+        expect(extractSensitivePathsFromCommand("sed -E 's/x/y/' ~/.netrc | head -5")).toEqual([
+          resolve(homedir(), '.netrc'),
+        ])
+        // Quoted, the shell keeps `~` literal
+        expect(extractSensitivePathsFromCommand("cat '~/.netrc'")).toEqual(['~/.netrc'])
+      })
+
       it('extracts .env from cat command', () => {
         const paths = extractSensitivePathsFromCommand('cat .env')
         expect(paths).toContain('.env')

@@ -1178,9 +1178,9 @@ export function extractSensitivePathsFromCommand(command: string): string[] {
     // Skip URLs
     if (token.includes('://')) continue
 
-    // Check if token is or contains a sensitive file
+    // Check if token is or contains a sensitive file; unquoted, the shell expands `~/` to home
     if (isSensitivePath(token)) {
-      paths.push(token)
+      paths.push(token.startsWith('~/') ? resolve(homedir(), token.slice(2)) : token)
     }
   }
 
