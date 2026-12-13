@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import { Cpu, GitBranch, House, ListTodo, LogOut, MessagesSquare, Plug, Settings } from 'lucide-react'
+import { Cpu, GitBranch, House, ListTodo, LogOut, MessagesSquare, Plug, Settings, ShieldCheck } from 'lucide-react'
 import type { DevServerState } from '@shared/dev-server.js'
 import { logout, openPanel, showHomeColumns, toggleColumn } from '../controller'
 import { t } from '../i18n'
@@ -119,6 +119,13 @@ export function Rail() {
               : t({ en: 'MCP servers', fr: 'Serveurs MCP' })
           }
           tone={mcpActive ? 'success' : undefined}
+        />
+      )}
+      {sessionId && (
+        <PanelButton
+          panel="permissions"
+          icon={ShieldCheck}
+          label={t({ en: 'Permissions of this session', fr: 'Autorisations de cette session' })}
         />
       )}
       <div className={styles.grow} />

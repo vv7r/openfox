@@ -48,6 +48,7 @@ import {
   type DangerLevel,
 } from '../db/sessions.js'
 import { getProject } from '../db/projects.js'
+import { clearPathRules } from '../tools/path-security.js'
 import {
   initSessionMcpOverrides,
   clearSessionOverrides,
@@ -781,8 +782,9 @@ export class SessionManager {
     this.announcedToolFingerprintStore.delete(id)
     this.unknownProviderWarned.delete(id)
 
-    // Clean up session MCP overrides
+    // Clean up session MCP overrides and path rules
     clearSessionOverrides(id)
+    clearPathRules(id)
 
     // Delete session from DB
     dbDeleteSession(id)

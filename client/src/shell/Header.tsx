@@ -12,6 +12,7 @@ const MOBILE_PANELS: Array<{ panel: PanelId; label: { en: string; fr: string } }
   { panel: 'git', label: { en: 'Branches', fr: 'Branches' } },
   { panel: 'processes', label: { en: 'Processes', fr: 'Processus' } },
   { panel: 'mcp', label: { en: 'MCP servers', fr: 'Serveurs MCP' } },
+  { panel: 'permissions', label: { en: 'Permissions', fr: 'Autorisations' } },
   { panel: 'notifications', label: { en: 'Notifications', fr: 'Notifications' } },
   { panel: 'settings', label: { en: 'Settings and plugins', fr: 'Paramètres et plugins' } },
 ]

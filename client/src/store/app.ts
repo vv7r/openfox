@@ -114,7 +114,7 @@ export interface AppState {
   settingsEdit: { id: string; scope?: WorkflowScope } | null
 }
 
-export type PanelId = 'tasks' | 'git' | 'processes' | 'mcp' | 'notifications' | 'settings'
+export type PanelId = 'tasks' | 'git' | 'processes' | 'mcp' | 'permissions' | 'notifications' | 'settings'
 
 export interface UpdateInfo {
   status: 'idle' | 'checking' | 'upToDate' | 'available' | 'error'

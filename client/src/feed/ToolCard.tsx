@@ -65,8 +65,8 @@ function PathConfirmation({ callId }: { callId: string }) {
             className={styles.answerInput}
             aria-label={t({ en: 'Folder for the rule', fr: 'Dossier de la règle' })}
             title={t({
-              en: 'The rule covers this folder and all its subfolders',
-              fr: 'La règle couvre ce dossier et tous ses sous-dossiers',
+              en: 'For this session, the rule covers this folder and all its subfolders',
+              fr: 'Pour cette session, la règle couvre ce dossier et tous ses sous-dossiers',
             })}
             value={rulePath}
             onChange={(event) => setFolder(event.target.value)}

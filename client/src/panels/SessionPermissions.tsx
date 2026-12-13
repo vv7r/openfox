@@ -5,8 +5,6 @@ import { useLoad } from '../hooks'
 import { t } from '../i18n'
 import styles from './Panels.module.css'
 
-const KEY = 'security.pathRules'
-
 type Action = 'allow' | 'deny'
 interface Rule {
   path: string
@@ -33,8 +31,9 @@ function ActionSelect({ value, onChange }: { value: Action; onChange: (action: A
   )
 }
 
-/** Folders the agent may (or may never) reach outside the project, for every session. */
-export function PermissionsTab() {
+/** Folders the agent of one session may (or may never) reach outside the project. */
+export function SessionPermissions({ sessionId }: { sessionId: string }) {
+  const KEY = `security.pathRules.${sessionId}`
   const { data } = useLoad(() => getJson<Record<string, string>>(`/api/settings?keys=${KEY}`), KEY)
   const [local, setLocal] = useState<Rule[] | null>(null)
   const [draft, setDraft] = useState<Rule>({ path: '', action: 'allow' })
@@ -54,11 +53,11 @@ export function PermissionsTab() {
   }
 
   return (
-    <div className={styles.stack} data-testid="permissions">
+    <div className={styles.stack} data-testid="session-permissions">
       <p className={styles.muted}>
         {t({
-          en: 'A rule covers its folder and every subfolder; the most specific rule wins. Allowed folders are reached without asking, denied ones are refused without asking. Sensitive files (.env, keys…) are still asked about.',
-          fr: 'Une règle couvre son dossier et tous ses sous-dossiers ; la règle la plus précise l’emporte. Les dossiers autorisés sont accessibles sans demande, les dossiers refusés sont bloqués sans demande. Les fichiers sensibles (.env, clés…) restent soumis à confirmation.',
+          en: 'Rules of this session only. A rule covers its folder and every subfolder; the most specific rule wins. Allowed folders are reached without asking, denied ones are refused without asking. Sensitive files (.env, keys…) are still asked about.',
+          fr: 'Règles de cette session uniquement. Une règle couvre son dossier et tous ses sous-dossiers ; la règle la plus précise l’emporte. Les dossiers autorisés sont accessibles sans demande, les dossiers refusés sont bloqués sans demande. Les fichiers sensibles (.env, clés…) restent soumis à confirmation.',
         })}
       </p>
       {rules.length === 0 && (
