@@ -11,7 +11,6 @@ export default tseslint.config(
       'dist/**',
       'node_modules/**',
       'e2e/**',
-      'e2e-playwright/**',
       'debug/**',
       'src/server/lsp/__fixtures__/**',
       'tmp/**',
@@ -39,7 +38,7 @@ export default tseslint.config(
   // CLI files legitimately use console.log for user-facing output; so do the
   // standalone maintenance scripts (scripts/optimize-snapshots.ts, ...).
   {
-    files: ['src/cli/**/*.ts', 'scripts/**/*.ts', 'e2e-playwright/perf/**/*.ts'],
+    files: ['src/cli/**/*.ts', 'scripts/**/*.ts'],
     rules: {
       'no-console': 'off',
     },

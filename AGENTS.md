@@ -26,7 +26,6 @@ OpenFox is a local-LLM-first agentic coding assistant. It provides:
   src/                # Server source (tools, agents, workflows, database, websocket)
   web/                # React frontend source
   e2e/                # Vitest e2e tests
-  e2e-playwright/     # Playwright e2e tests
   dist/               # Build output
   docs/               # Documentation
 ```

@@ -43,7 +43,6 @@ Thumbs.db
 
 # OpenFox internal files
 e2e/.openfox/
-e2e-playwright/.openfox/
 e2e/.openfox-test/
 e2e/**/.openfox-test/
 .openfox/pr-description.md
