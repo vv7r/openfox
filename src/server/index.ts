@@ -3533,8 +3533,8 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
     createWorkspaceFilesRoutes((projectId) => getProject(projectId)?.workdir),
   )
 
-  // Serve static web UI
-  const webDir = resolve(__dirname, '../../web')
+  // Serve the client UI
+  const webDir = resolve(__dirname, '../../client')
   const isDev = config.mode === 'development'
 
   let viteServer: ViteDevServer | undefined
@@ -3546,7 +3546,7 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
     // Create Vite server in middleware mode
     viteServer = await createViteServer({
       root: webDir,
-      configFile: resolve(__dirname, '../../web/vite.config.ts'),
+      configFile: resolve(__dirname, '../../client/vite.config.ts'),
       server: { middlewareMode: true },
       appType: 'spa',
       logLevel: 'warn',
@@ -3572,7 +3572,7 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
 
     // Static files that Vite doesn't handle (after Vite middleware)
     app.get('/fox.svg', (_req, res) => {
-      readFile(join(webDir, 'fox.svg'))
+      readFile(join(webDir, 'public', 'fox.svg'))
         .then((content) => {
           res.set('Content-Type', 'image/svg+xml')
           res.send(content)
@@ -3673,7 +3673,7 @@ export async function createServerHandle(config: Config): Promise<ServerHandle> 
       readFile(join(distWebDir, 'index.html'), 'utf-8')
         .then((content) => res.send(content))
         .catch(() => {
-          res.status(404).send('Web UI not built. Run `npm run build:web`')
+          res.status(404).send('Web UI not built. Run `npm run build:client`')
         })
     })
 

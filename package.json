@@ -36,10 +36,9 @@
   ],
   "scripts": {
     "dev": "cross-env OPENFOX_DEV=true tsx watch src/cli/dev.ts --no-browser",
-    "dev:web": "vite --config web/vite.config.ts",
-    "build": "npm run build:server && npm run build:web",
+    "build": "npm run build:server && npm run build:client",
     "build:server": "tsup && node scripts/copy-assets.mjs",
-    "build:web": "cd web && vite build --outDir ../dist/web",
+    "build:client": "cd client && vite build --outDir ../dist/web --emptyOutDir",
     "start": "node dist/cli/index.js",
     "start:dev": "node dist/cli/dev.js",
     "test": "vitest run --reporter=dot --silent=passed-only && vitest run --reporter=dot --silent=passed-only --config e2e/vitest.config.ts",
@@ -55,19 +54,18 @@
     "test:cov": "vitest run --reporter=dot --silent=passed-only --coverage && vitest run --reporter=dot --silent=passed-only --config e2e/vitest.config.ts --coverage",
     "test:cov:unit": "vitest run --reporter=dot --silent=passed-only --coverage",
     "test:cov:e2e": "vitest run --reporter=dot --silent=passed-only --config e2e/vitest.config.ts --coverage",
-    "typecheck": "npm run typecheck:server && npm run typecheck:web && npm run typecheck:e2e && npm run typecheck:bench && npm run typecheck:perf",
+    "typecheck": "npm run typecheck:server && npm run typecheck:client && npm run typecheck:e2e && npm run typecheck:bench && npm run typecheck:perf",
     "typecheck:server": "tsc --noEmit",
-    "typecheck:web": "cd web && tsc --noEmit",
+    "typecheck:client": "cd client && tsc --noEmit",
     "typecheck:e2e": "tsc --noEmit -p e2e/tsconfig.json",
     "typecheck:bench": "tsc --noEmit -p scripts/bench/tsconfig.json",
     "typecheck:perf": "tsc --noEmit -p e2e-playwright/perf/tsconfig.json",
-    "lint": "eslint src/ web/src/ client/src/",
+    "lint": "eslint src/ client/src/",
     "lint:fix": "eslint src/ --fix",
     "format": "prettier --check . --ignore-unknown",
     "format:fix": "prettier --write . --ignore-unknown",
     "duplicate:server": "jscpd src/server/ --config .jscpd-server.json",
-    "duplicate:web": "jscpd web/src/ --config .jscpd-web.json --threshold 0",
-    "duplicate": "npm run duplicate:server && npm run duplicate:web",
+    "duplicate": "npm run duplicate:server",
     "check": "npm run typecheck && npm run lint && npm run format && npm run duplicate",
     "patch": "cross-env HUSKY=0 npm version patch",
     "clean": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\"",
@@ -176,10 +174,6 @@
       "eslint --no-warn-ignored",
       "tsc --noEmit",
       "jscpd src/server/ --ignore '**/*.test.ts' --threshold 0"
-    ],
-    "web/src/**/*.{ts,tsx}": [
-      "tsc --noEmit",
-      "jscpd web/src/ --config .jscpd-web.json --threshold 0"
     ]
   },
   "engines": {

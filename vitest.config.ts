@@ -10,17 +10,16 @@ function resolveTimeoutMultiplier(env: NodeJS.ProcessEnv = process.env): number 
 export default defineConfig({
   resolve: {
     alias: {
-      '@': path.resolve(import.meta.dirname, 'web/src'),
       '@shared': path.resolve(import.meta.dirname, 'src/shared'),
     },
-    // Both the root and web/ trees can end up with their own React copy
-    // (e.g. on Windows dev installs); two copies break hooks in web tests.
+    // Both the root and client/ trees can end up with their own React copy
+    // (e.g. on Windows dev installs); two copies break hooks.
     dedupe: ['react', 'react-dom'],
   },
   test: {
     // zustand is externalized by default; inline it so the react dedupe below
     // also applies to its own react import (it would otherwise resolve
-    // web/node_modules/react natively and break hooks).
+    // client/node_modules/react natively and break hooks).
     server: {
       deps: {
         inline: ['zustand'],
@@ -28,8 +27,6 @@ export default defineConfig({
     },
     include: [
       'src/**/*.test.ts',
-      'web/src/**/*.test.ts',
-      'web/src/**/*.test.tsx',
       'client/src/**/*.test.ts',
       'client/src/**/*.test.tsx',
       'scripts/**/*.test.ts',
@@ -43,7 +40,7 @@ export default defineConfig({
     // running every check in parallel on a small VM).
     testTimeout: 15_000 * resolveTimeoutMultiplier(),
     exclude: ['e2e/**', 'node_modules/**'],
-    setupFiles: ['vitest-localstorage-mock', './web/src/test-setup.ts'],
+    setupFiles: ['vitest-localstorage-mock'],
     env: {
       NODE_OPTIONS: '--localstorage-file=/tmp/openfox-test-localstorage.json',
     },
@@ -51,7 +48,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'text-summary'],
-      include: ['src/server/**/*.ts', 'src/shared/**/*.ts', 'web/src/**/*.ts', 'web/src/**/*.tsx'],
+      include: ['src/server/**/*.ts', 'src/shared/**/*.ts', 'client/src/**/*.ts', 'client/src/**/*.tsx'],
       exclude: [
         '**/*.test.ts',
         '**/*.test.tsx',
@@ -71,11 +68,7 @@ export default defineConfig({
         'src/server/runner/index.ts',
         'src/server/session/index.ts',
         'src/server/ws/index.ts',
-        'web/src/main.tsx',
-        'web/src/components/shared/icons/index.ts',
-        'web/src/stores/session/types.ts',
-        'web/src/lib/types.ts',
-        'web/src/components/onboarding/types.ts',
+        'client/src/main.tsx',
       ],
     },
   },
