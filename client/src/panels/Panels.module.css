@@ -97,6 +97,15 @@
   overflow-wrap: anywhere;
 }
 
+/* A name with its action buttons: on a phone the buttons go under the name instead of squeezing it to a few letters */
+.actionsRow {
+  flex-wrap: wrap;
+}
+
+.actionsRow > .grow {
+  min-width: min(100%, 14rem);
+}
+
 .muted {
   color: rgb(var(--color-text-muted));
   font-size: 12.5px;

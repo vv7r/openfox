@@ -59,7 +59,7 @@ export function ProvidersTab() {
       <PluginZone id="providers.modal" context={pluginContext}>
         <ul className={styles.list} data-testid="providers">
           {providers.map((provider, index) => (
-            <li key={provider.id}>
+            <li key={provider.id} className={styles.actionsRow}>
               <button
                 type="button"
                 aria-label={t({ en: 'Move up', fr: 'Monter' })}
@@ -202,7 +202,7 @@ export function PluginsTab() {
       <ul className={styles.list} data-testid="plugins">
         {plugins.map((plugin) => (
           <li key={plugin.id} className={styles.column}>
-            <div className={styles.row}>
+            <div className={`${styles.row} ${styles.actionsRow}`}>
               <input
                 type="checkbox"
                 checked={plugin.enabled}
