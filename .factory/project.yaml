@@ -1,0 +1,56 @@
+# .factory/project.yaml: what your squad needs to know about this repo.
+# The foreman reads it to write each bot's instructions, its automations and the CI guard.
+
+# --- The project --------------------------------------------------------------
+repo: vv7r/openfox
+product: OpenFox
+context: |
+  OpenFox is a local-LLM-first agentic coding assistant: a Node.js/TypeScript server (src/, Hono/Express,
+  WebSocket, SQLite through better-sqlite3) and a React 19 web client (client/, Vite, TailwindCSS, Zustand).
+  It plans, implements and verifies coding tasks with local LLMs (vLLM, sglang, ollama, llamacpp) through
+  sessions, acceptance criteria and workflows, and has a plugin system (see docs/PLUGINS.md).
+  This repo is a fork of co-l/openfox. The fork's work lives on client-next, the default branch. A weekly
+  workflow opens upstream sync PRs (branches sync/upstream-*): leave those to the owner. Never target main
+  (a workflow rejects PRs to main). Read AGENTS.md before changing code.
+  What matters: never lose a user's sessions or project data (SQLite schema changes need a migration),
+  keep the WebSocket protocol between server and client in step, and keep the agent loop safe
+  (permission requests, dangerous mode).
+
+# --- You ----------------------------------------------------------------------
+owner: vv7r
+language: >-
+  French with vv7r in Orca, always. On GitHub, English by default (issues and PRs you open, specs, PR
+  descriptions, release notes); when you answer someone in an issue or PR they wrote in another language,
+  answer them in their language
+bot_prefix: fox
+# --- The agents ---------------------------------------------------------------
+agent: claude
+model: claude-opus-5-5
+
+# --- The code -----------------------------------------------------------------
+paths:
+  specs: specs/
+  tests: e2e/ # acceptance tests (Vitest e2e); unit tests stay next to the code
+  protected:
+    - .github/
+    - .factory/
+
+commands:
+  install: npm ci && cd client && npm ci
+  check: npm run check # typecheck, lint, prettier, duplicate code
+  test: npm test # Vitest unit, then e2e
+  build: npm run build
+
+test_framework: Vitest (acceptance tests in e2e/, run with --config e2e/vitest.config.ts)
+
+# --- Shipping -----------------------------------------------------------------
+release:
+  branch: client-next
+  merge: squash
+  deploy: |
+    Nothing is deployed. A release is a version tag: `npm run patch` bumps package.json, commits and tags
+    vX.Y.Z (the last one is v2.0.160); push the commit and the tag. Add the changes to CHANGELOG.md first.
+  url: ''
+
+# --- Inputs -------------------------------------------------------------------
+support_label: support
