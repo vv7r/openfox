@@ -58,6 +58,7 @@ import {
   fitToolResults,
   isContextLengthError,
   messageChars,
+  outputRoom,
   promptOverflow,
 } from './token-budget.js'
 import { appendCompactionPrompt, shouldCompact } from '../context/compactor.js'
@@ -802,7 +803,14 @@ export async function runTopLevelAgentLoop(
       if (isContextLengthError(attemptResult.error) && contextRetryCount < MAX_CONTEXT_LENGTH_RETRIES) {
         contextRetryCount += 1
         const currentMax = modelSettings?.maxTokens ?? currentMaxTokensOverride ?? profileDefaultMaxTokens
-        currentMaxTokensOverride = Math.max(256, Math.floor(currentMax / 2))
+        // Basalt/Strata report the exact output room left ("at most N here"): ask
+        // for that instead of halving, which can need more retries than the budget
+        // allows. A zero room is a prompt-only overflow, handled by promptOverflow
+        // above; falling through here still retries at 0, which those gateways turn
+        // into the "leaves no room" form that promptOverflow matches.
+        const room = outputRoom(attemptResult.error)
+        currentMaxTokensOverride =
+          room !== undefined ? Math.min(currentMax, room) : Math.max(256, Math.floor(currentMax / 2))
         continue
       }
 
