@@ -38,7 +38,7 @@ paths:
 commands:
   install: npm ci && cd client && npm ci
   check: npm run check # typecheck, lint, prettier, duplicate code
-  test: npm test # Vitest unit, then e2e
+  test: OPENFOX_TEST_TIMEOUT_MULTIPLIER=2 OPENFOX_E2E_MAX_WORKERS=2 npm test # as in CI: unit, then e2e
   build: npm run build
 
 test_framework: Vitest (acceptance tests in e2e/, run with --config e2e/vitest.config.ts)
@@ -48,9 +48,7 @@ release:
   branch: client-next
   merge: squash
   deploy: |
-    Nothing is deployed. A release is a version tag: `npm run patch` bumps package.json, commits and tags
-    vX.Y.Z (the last one is v2.0.160); push the commit and the tag. Add the changes to CHANGELOG.md first.
-  url: ''
-
-# --- Inputs -------------------------------------------------------------------
-support_label: support
+    This fork publishes no versions of its own: the merge into client-next, with Fork CI green on client-next, is the
+    release. Skip the version and tag steps: never create a v* tag or a GitHub Release, never run `npm version` or
+    `npm run patch`, never change "version" in package.json. The v* tags and the version come from upstream
+    co-l/openfox and must stay in step with it. Close the loop on the issue with the merge commit instead of a version.
